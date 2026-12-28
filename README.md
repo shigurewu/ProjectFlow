@@ -6,6 +6,12 @@ Project Flow 原名 Flux，是一款非官方 Android 贴吧客户端，基于 [
 
 [下载最新版本](https://github.com/shigurewu/ProjectFlow/releases/latest) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/shigurewu/ProjectFlow/issues)
 
+![Project Flow 2.0.0 双主题与动效图解](docs/images/ProjectFlow-motion.png)
+
+[下载动效演示](https://github.com/shigurewu/ProjectFlow/releases/download/v2.0.0/ProjectFlow-motion.html) · [查看高清图](https://github.com/shigurewu/ProjectFlow/releases/download/v2.0.0/ProjectFlow-motion.png)
+
+用浏览器打开下载的 HTML，即可离线观看 Pixel 卡片展开、Glass 视差滑动和底栏切换。上方为模拟器截图，下方为动效示意。
+
 ## 从 Flux 升级
 
 下载 `ProjectFlow-v2.0.0.apk` 直接覆盖安装，无需卸载 Flux。正式版保留原包名 `com.shigurewu.flux` 和签名。为兼容 Flux 旧版的更新检查，2.0.0 同时提供文件名为 `Flux-v2.0.0.apk` 的同一安装包，任选其一即可。
