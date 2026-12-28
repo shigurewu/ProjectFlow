@@ -1,0 +1,47 @@
+<resources>
+    <attr name="flowLaunchInk" format="color" />
+    <color name="launch_pixel_light">#FBF8FF</color>
+    <style name="Theme.Splash.PixelLight" parent="Theme.Splash">
+        <item name="flowLaunchInk">#4D4B88</item>
+        <item name="android:windowBackground">@color/launch_pixel_light</item>
+        <item name="android:statusBarColor">@color/launch_pixel_light</item>
+        <item name="android:navigationBarColor">@color/launch_pixel_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="windowSplashScreenBackground">@color/launch_pixel_light</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/flow_launch_fixed</item>
+    </style>
+    <color name="launch_pixel_dark">#141218</color>
+    <style name="Theme.Splash.PixelDark" parent="Theme.Splash">
+        <item name="flowLaunchInk">#CCC2FF</item>
+        <item name="android:windowBackground">@color/launch_pixel_dark</item>
+        <item name="android:statusBarColor">@color/launch_pixel_dark</item>
+        <item name="android:navigationBarColor">@color/launch_pixel_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="windowSplashScreenBackground">@color/launch_pixel_dark</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/flow_launch_fixed</item>
+    </style>
+    <color name="launch_glass_light">#F6F7FB</color>
+    <style name="Theme.Splash.GlassLight" parent="Theme.Splash">
+        <item name="flowLaunchInk">#0071E3</item>
+        <item name="android:windowBackground">@color/launch_glass_light</item>
+        <item name="android:statusBarColor">@color/launch_glass_light</item>
+        <item name="android:navigationBarColor">@color/launch_glass_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="windowSplashScreenBackground">@color/launch_glass_light</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/flow_launch_fixed</item>
+    </style>
+    <color name="launch_glass_dark">#101114</color>
+    <style name="Theme.Splash.GlassDark" parent="Theme.Splash">
+        <item name="flowLaunchInk">#55ACFF</item>
+        <item name="android:windowBackground">@color/launch_glass_dark</item>
+        <item name="android:statusBarColor">@color/launch_glass_dark</item>
+        <item name="android:navigationBarColor">@color/launch_glass_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="windowSplashScreenBackground">@color/launch_glass_dark</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/flow_launch_fixed</item>
+    </style>
+</resources>

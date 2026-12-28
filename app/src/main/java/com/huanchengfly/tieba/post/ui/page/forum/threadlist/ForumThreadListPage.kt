@@ -1,5 +1,9 @@
 package com.huanchengfly.tieba.post.ui.page.forum.threadlist
 
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
+import com.huanchengfly.tieba.post.ui.page.forum.ForumPinnedRow
+
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +74,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.PullRefreshLogoIndicator
 import com.huanchengfly.tieba.post.ui.widgets.compose.BlockableContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.Chip
 import com.huanchengfly.tieba.post.ui.widgets.compose.FeedCard
+import com.huanchengfly.tieba.post.ui.widgets.compose.sharedThreadBounds
 import com.huanchengfly.tieba.post.ui.widgets.compose.feedCardListSpacing
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
 import com.huanchengfly.tieba.post.ui.widgets.compose.LoadMoreLayout
@@ -136,6 +142,7 @@ private fun GoodClassifyTabs(
     onSelected: (Int) -> Unit,
 ) {
     LazyRow(
+        flingBehavior = platformFling(),
         modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -159,26 +166,7 @@ private fun TopThreadItem(
     modifier: Modifier = Modifier,
     type: String = stringResource(id = R.string.content_top),
 ) {
-    Row(
-        modifier = modifier
-            .debounceClickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Chip(
-            text = type,
-            shape = RoundedCornerShape(3.dp)
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.subtitle2,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-            fontSize = 15.sp
-        )
-    }
+    ForumPinnedRow(title, type, onClick, modifier)
 }
 
 @Composable
@@ -315,14 +303,24 @@ private fun ThreadRow(
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
-                FeedCard(
-                    item = data.thread,
-                    onClick = onItemClicked,
-                    onClickReply = onItemReplyClicked,
-                    onAgree = onAgree,
-                    onClickOriginThread = onOriginThreadClicked,
-                    onClickUser = onUserClicked
-                )
+                val glass = com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign.current ==
+                    com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign.Glass
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.huanchengfly.tieba.post.ui.widgets.compose.LocalDiscoveryStream provides glass,
+                ) {
+                    FeedCard(
+                        item = data.thread,
+                        discoverySurface = glass,
+                        modifier = Modifier.sharedThreadBounds(item.id)
+                            .then(if (glass) Modifier else Modifier.padding(horizontal = 8.dp)
+                                .clip(com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowListLayout.current.cardShape)),
+                        onClick = onItemClicked,
+                        onClickReply = onItemReplyClicked,
+                        onAgree = onAgree,
+                        onClickOriginThread = onOriginThreadClicked,
+                        onClickUser = onUserClicked,
+                    )
+                }
             }
         }
     }
@@ -336,36 +334,11 @@ private fun PinnedSectionHeader(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .debounceClickable(onClick = onToggle)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Chip(
-            text = stringResource(id = R.string.content_top),
-            shape = RoundedCornerShape(3.dp)
-        )
-        Text(
-            text = stringResource(id = R.string.title_forum_pinned_section),
-            style = MaterialTheme.typography.subtitle2,
-            fontSize = 15.sp,
-            maxLines = 1
-        )
-        Text(
-            text = stringResource(id = R.string.tip_forum_pinned_count, itemCount),
-            style = MaterialTheme.typography.caption,
-            color = ExtendedTheme.colors.textSecondary
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        Icon(
-            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-            contentDescription = null,
-            tint = ExtendedTheme.colors.textSecondary,
-            modifier = Modifier.size(20.dp)
-        )
-    }
+    ForumPinnedRow(
+        stringResource(R.string.title_forum_pinned_section),
+        stringResource(R.string.tip_forum_pinned_count, itemCount),
+        onToggle, modifier, expanded
+    )
 }
 
 @OptIn(ExperimentalMaterialApi::class)

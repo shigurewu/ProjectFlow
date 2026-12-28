@@ -1,0 +1,10 @@
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shareInterpolator="false">
+    <scale android:duration="360" android:interpolator="@android:interpolator/decelerate_cubic"
+        android:fromXScale="0.83" android:toXScale="1"
+        android:fromYScale="0.83" android:toYScale="1"
+        android:pivotX="50%" android:pivotY="55%" />
+    <translate android:duration="360" android:interpolator="@android:interpolator/decelerate_cubic"
+        android:fromYDelta="4%" android:toYDelta="0%" />
+    <alpha android:duration="160" android:fromAlpha="0" android:toAlpha="1" />
+</set>

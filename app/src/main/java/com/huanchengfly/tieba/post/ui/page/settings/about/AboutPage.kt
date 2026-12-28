@@ -1,5 +1,10 @@
 package com.huanchengfly.tieba.post.ui.page.settings.about
 
+import com.huanchengfly.tieba.post.ui.theme.flow.*
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.graphics.Brush
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOutCubic
@@ -83,7 +88,7 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val REPO_URL = "https://github.com/shigurewu/Flux"
+private const val REPO_URL = "https://github.com/shigurewu/ProjectFlow"
 
 @Destination
 @Composable
@@ -91,6 +96,8 @@ fun AboutPage(
     navigator: DestinationsNavigator,
 ) {
     val context = LocalContext.current
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val palette = androidx.compose.material3.MaterialTheme.colorScheme
     val hapticFeedback = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val updateViewModel = hiltViewModel<UpdateViewModel>()
@@ -155,7 +162,7 @@ fun AboutPage(
     }
 
     MyScaffold(
-        backgroundColor = Color.Transparent,
+        backgroundColor = com.huanchengfly.tieba.post.ui.page.settings.components.settingsCanvas,
         topBar = {
             TitleCentredToolbar(
                 title = {
@@ -172,6 +179,7 @@ fun AboutPage(
         }
     ) { paddingValues ->
         LazyColumn(
+            flingBehavior = platformFling(),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
@@ -185,46 +193,51 @@ fun AboutPage(
                         triggerKey = burstKey,
                         modifier = Modifier.matchParentSize()
                     )
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onLogoTap() }
-                            )
-                            .padding(vertical = 32.dp)
-                    ) {
+                    val logo: @Composable () -> Unit = {
                         Image(
-                            painter = rememberDrawablePainter(
-                                drawable = context.getDrawable(R.mipmap.ic_launcher_new_round)
-                            ),
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(96.dp)
+                            painter = rememberDrawablePainter(context.getDrawable(
+                                if (glass) R.mipmap.project_flow_icon else R.mipmap.project_flow_icon_round
+                            )), contentDescription = null,
+                            modifier = Modifier.size(if (glass) 74.dp else 88.dp)
                                 .graphicsLayer {
                                     scaleX = tapScale.value * celebrateScale.value
                                     scaleY = tapScale.value * celebrateScale.value
                                     rotationZ = wiggleRotation.value + celebrateRotation.value
-                                }
-                                .clip(CircleShape)
+                                }.clip(if (glass) FlowGlassShapes.item else CircleShape)
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "Flux",
-                            style = MaterialTheme.typography.h4,
-                            fontWeight = FontWeight.Black
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(
-                                id = R.string.summary_about_version,
-                                BuildConfig.VERSION_NAME
-                            ),
-                            fontSize = 15.sp,
-                            color = ExtendedTheme.colors.textSecondary
-                        )
+                    }
+                    val brand = Modifier.fillMaxWidth().padding(horizontal = FlowSpacing.gutter)
+                    val version = stringResource(R.string.summary_about_version, BuildConfig.VERSION_NAME)
+                    if (glass) {
+                        Row(brand.clip(FlowGlassShapes.group).background(ExtendedTheme.colors.card)
+                            .clickable(onClick = ::onLogoTap).padding(FlowSpacing.gutter),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(FlowSpacing.gutter)) {
+                            logo()
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
+                                Text(stringResource(R.string.app_name), style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold, color = ExtendedTheme.colors.text)
+                                Text(stringResource(R.string.flow_brand_tagline), fontSize = 14.sp,
+                                    color = ExtendedTheme.colors.textSecondary)
+                                Text(version, fontSize = 13.sp, color = ExtendedTheme.colors.primary)
+                            }
+                        }
+                    } else {
+                        Column(brand.clip(FlowShapes.panel).background(Brush.linearGradient(
+                            listOf(palette.primaryContainer, palette.secondaryContainer)))
+                            .clickable(onClick = ::onLogoTap).padding(vertical = 24.dp, horizontal = FlowSpacing.postPadding),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
+                            logo()
+                            Text(stringResource(R.string.app_name), style = androidx.compose.material3.MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Black, color = palette.onPrimaryContainer)
+                            Text(stringResource(R.string.flow_brand_tagline), style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                                color = palette.onSecondaryContainer)
+                            Spacer(Modifier.height(FlowSpacing.small))
+                            Text(version, Modifier.background(palette.surface, FlowShapes.pill)
+                                .padding(horizontal = FlowSpacing.postPadding, vertical = FlowSpacing.small),
+                                color = palette.onSurface, style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
+                        }
                     }
                     // 彩蛋气泡：叠加层，不参与 Column 测量，出现/消失不挤动下方内容
                     // （气泡高度小于 Column 底部内边距，底对齐即落在版本号下方空隙）
@@ -237,7 +250,7 @@ fun AboutPage(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .shadow(2.dp, RoundedCornerShape(100))
+                                .padding(bottom = FlowSpacing.small)
                                 .clip(RoundedCornerShape(100))
                                 .background(color = ExtendedTheme.colors.primary)
                                 .padding(horizontal = 16.dp, vertical = 8.dp)

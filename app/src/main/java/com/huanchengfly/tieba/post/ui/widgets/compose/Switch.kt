@@ -1,5 +1,13 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose
 
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.animateFloatAsState
 import com.huanchengfly.tieba.post.ui.common.anim.MotionTokens
 import androidx.compose.animation.core.tween
@@ -57,10 +65,13 @@ fun Switch(
     colors: SwitchColors = SwitchDefaults.colors(),
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val latestChange by rememberUpdatedState(onCheckedChange)
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     val fraction by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = tween(durationMillis = MotionTokens.DurationFast)
+        animationSpec = if (glass) androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 540f)
+        else tween(durationMillis = MotionTokens.DurationFast)
     )
     val toggleableModifier =
         if (onCheckedChange != null) {
@@ -73,9 +84,9 @@ fun Switch(
                     interactionSource = interactionSource,
                     indication = null
                 )
-                .pointerInput(enabled, onCheckedChange, isRtl) {
+                .pointerInput(enabled, checked, isRtl, glass) {
                     if (!enabled) return@pointerInput
-                    val travel = ThumbStartChecked.toPx() - ThumbStartUnchecked.toPx()
+                    val travel = (SwitchTrackWidth - SwitchTrackHeight).toPx()
                     var accumulated = 0f
                     detectHorizontalDragGestures(
                         onDragStart = { accumulated = 0f },
@@ -83,7 +94,7 @@ fun Switch(
                             val f = dragFraction
                             dragFraction = null
                             if (f != null && (f > 0.5f) != checked) {
-                                onCheckedChange(f > 0.5f)
+                                latestChange?.invoke(f > 0.5f)
                             }
                         },
                         onDragCancel = { dragFraction = null }
@@ -92,8 +103,8 @@ fun Switch(
                         val signed = if (isRtl) -dragAmount else dragAmount
                         accumulated += signed
                         val base = if (checked) 1f else 0f
-                        val dir = if (checked) -1f else 1f
-                        dragFraction = (base + dir * accumulated / travel).coerceIn(0f, 1f)
+
+                        dragFraction = (base + accumulated / travel).coerceIn(0f, 1f)
                     }
                 }
         } else {
@@ -126,6 +137,21 @@ private fun BoxScope.SwitchImpl(
     val thumbColor by colors.thumbColor(enabled, checked)
     val borderColor by colors.borderColor(enabled, checked)
 
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        val palette = androidx.compose.material3.MaterialTheme.colorScheme
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        Canvas(Modifier.fillMaxSize()) {
+            val progress = fraction.coerceIn(0f, 1f)
+            val track = androidx.compose.ui.graphics.lerp(palette.surfaceContainerHighest, palette.primary, progress)
+            val opacity = if (enabled) 1f else 0.38f
+            drawRoundRect(track.copy(alpha = opacity), cornerRadius = CornerRadius(size.height / 2))
+            val x = size.height / 2 + (size.width - size.height) * (if (rtl) 1f - progress else progress)
+            drawCircle(Color.White.copy(alpha = opacity), size.height / 2 - 2.dp.toPx(), Offset(x, center.y))
+        }
+        return
+    }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val thumbIconTint = androidx.compose.material3.MaterialTheme.colorScheme.let { if (checked) it.primary else it.surface }
     Canvas(Modifier.align(Alignment.Center).fillMaxSize()) {
         val trackHeightPx = SwitchTrackHeight.toPx()
         val trackTop = center.y - trackHeightPx / 2
@@ -157,11 +183,22 @@ private fun BoxScope.SwitchImpl(
         drawCircle(
             color = thumbColor,
             radius = diameter / 2,
-            center = Offset(startX + diameter / 2, center.y)
+            center = Offset(if (rtl) size.width - startX - diameter / 2 else startX + diameter / 2, center.y)
         )
     }
+    val diameter = lerp(ThumbDiameterUnchecked, ThumbDiameterChecked, fraction)
+    val start = lerp(ThumbStartUnchecked, ThumbStartChecked, fraction)
+    androidx.compose.material3.Icon(
+        imageVector = if (checked) Icons.Rounded.Check else Icons.Rounded.Close,
+        contentDescription = null,
+        tint = thumbIconTint,
+        modifier = Modifier.align(Alignment.CenterStart)
+            .offset { IntOffset((start + diameter / 2 - SwitchIconSize / 2).roundToPx(), 0) }
+            .size(SwitchIconSize),
+    )
 }
 
+private val SwitchIconSize = 12.dp
 internal val SwitchTrackWidth = 52.dp
 internal val SwitchTrackHeight = 32.dp
 internal val ThumbDiameterChecked = 24.dp

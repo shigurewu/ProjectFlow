@@ -1,5 +1,7 @@
 package com.huanchengfly.tieba.post.ui.page.forum.rule
 
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -106,7 +108,7 @@ fun ForumRuleDetailPage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState(), flingBehavior = platformFling()),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text(text = title, style = MaterialTheme.typography.h5)

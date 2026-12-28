@@ -1,5 +1,16 @@
 package com.huanchengfly.tieba.post.ui.page.settings.about
 
+import com.huanchengfly.tieba.post.ui.theme.flow.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material.icons.rounded.Refresh
+import com.huanchengfly.tieba.post.ui.widgets.compose.ConfirmDialog
+import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformLoading
+
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -66,13 +77,6 @@ private data class LogEntry(
     val time: String,
 )
 
-private val LEVEL_COLORS = mapOf(
-    'E' to Color(0xFFE53935),
-    'W' to Color(0xFFFB8C00),
-    'I' to Color(0xFF43A047),
-    'D' to Color(0xFF1E88E5),
-)
-
 private val LEVEL_FILTERS = listOf("全部" to null, "错误" to 'E', "警告" to 'W')
 
 @Destination
@@ -88,14 +92,22 @@ fun LogPage(
     var loading by remember { mutableStateOf(false) }
     var levelFilter by remember { mutableIntStateOf(0) }
     val pid = android.os.Process.myPid()
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val palette = androidx.compose.material3.MaterialTheme.colorScheme
+    val clearDialog = rememberDialogState()
+    val filtered = remember(entries, levelFilter) {
+        val level = LEVEL_FILTERS[levelFilter].second
+        if (level == null) entries else entries.filter { it.level == level || (level == 'E' && it.level == 'F') }
+    }
 
     suspend fun refresh() {
+        if (loading) return
         loading = true
         entries = withContext(Dispatchers.IO) {
             runCatching {
                 val process = Runtime.getRuntime()
                     .exec(arrayOf("logcat", "-d", "-v", "time", "--pid=$pid"))
-                process.inputStream.bufferedReader().readLines().mapIndexedNotNull { index, line ->
+                process.inputStream.bufferedReader().use { it.readLines() }.mapIndexedNotNull { index, line ->
                     // 格式：MM-DD HH:MM:SS.mmm LEVEL/TAG( pid): message
                     val match = Regex("^\\d{2}-\\d{2}\\s+(\\d{2}:\\d{2}:\\d{2}\\.\\d+)\\s+([VDIWEF])/([^(:]*)\\(\\s*\\d+\\):\\s?(.*)$").find(line)
                         ?: return@mapIndexedNotNull null
@@ -109,8 +121,23 @@ fun LogPage(
 
     LaunchedEffect(Unit) { refresh() }
 
+    ConfirmDialog(
+        dialogState = clearDialog,
+        title = { Text(stringResource(R.string.button_clear_all)) },
+        content = { Text(stringResource(R.string.confirm_all_logs)) },
+        confirmText = stringResource(R.string.button_clear_all),
+        onConfirm = {
+            coroutineScope.launch {
+                val cleared = withContext(Dispatchers.IO) {
+                    runCatching { Runtime.getRuntime().exec(arrayOf("logcat", "-c")).waitFor() == 0 }.getOrDefault(false)
+                }
+                if (!cleared) context.toastShort(R.string.log_clear_failure)
+                refresh()
+            }
+        }
+    )
     MyScaffold(
-        backgroundColor = Color.Transparent,
+        backgroundColor = com.huanchengfly.tieba.post.ui.page.settings.components.settingsCanvas,
         topBar = {
             TitleCentredToolbar(
                 title = {
@@ -123,11 +150,11 @@ fun LogPage(
                     BackNavigationIcon(onBackPressed = { navigator.navigateUp() })
                 },
                 actions = {
-                    IconButton(onClick = {
+                    IconButton(enabled = filtered.isNotEmpty() && !loading, onClick = {
                         coroutineScope.launch {
                             clipboardManager.setText(
                                 AnnotatedString(
-                                    entries.joinToString("\n") { "${it.time} ${it.level}/${it.tag}: ${it.message}" }
+                                    filtered.joinToString("\n") { "${it.time} ${it.level}/${it.tag}: ${it.message}" }
                                 )
                             )
                             context.toastShort(R.string.toast_copied)
@@ -135,8 +162,8 @@ fun LogPage(
                     }) {
                         Icon(Icons.Rounded.TextSnippet, contentDescription = stringResource(id = R.string.button_copy))
                     }
-                    IconButton(onClick = {
-                        val text = entries.joinToString("\n") { "${it.time} ${it.level}/${it.tag}: ${it.message}" }
+                    IconButton(enabled = filtered.isNotEmpty() && !loading, onClick = {
+                        val text = filtered.joinToString("\n") { "${it.time} ${it.level}/${it.tag}: ${it.message}" }
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, text)
@@ -145,14 +172,7 @@ fun LogPage(
                     }) {
                         Icon(Icons.Rounded.Share, contentDescription = stringResource(id = R.string.button_share))
                     }
-                    IconButton(onClick = {
-                        coroutineScope.launch {
-                            withContext(Dispatchers.IO) {
-                                Runtime.getRuntime().exec(arrayOf("logcat", "-c")).waitFor()
-                            }
-                            refresh()
-                        }
-                    }) {
+                    IconButton(onClick = { clearDialog.show() }, enabled = !loading && entries.isNotEmpty()) {
                         Icon(Icons.Rounded.Delete, contentDescription = stringResource(id = R.string.button_clear))
                     }
                 }
@@ -164,67 +184,64 @@ fun LogPage(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            // 级别过滤
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                LEVEL_FILTERS.forEachIndexed { index, (label, level) ->
-                    val selected = levelFilter == index
-                    Text(
-                        text = label,
-                        fontSize = 13.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (selected) ExtendedTheme.colors.onPrimary else ExtendedTheme.colors.text,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                color = if (selected) ExtendedTheme.colors.primary else ExtendedTheme.colors.card
-                            )
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                    )
+            Row(Modifier.fillMaxWidth().padding(horizontal = FlowSpacing.postPadding, vertical = FlowSpacing.medium),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+                Row(Modifier.weight(1f).selectableGroup()
+                    .then(if (glass) Modifier.background(palette.surfaceContainerHighest, FlowGlassShapes.control)
+                        .padding(3.dp) else Modifier),
+                    horizontalArrangement = Arrangement.spacedBy(if (glass) 0.dp else FlowSpacing.medium)) {
+                    LEVEL_FILTERS.forEachIndexed { index, (label, _) ->
+                        val selected = levelFilter == index
+                        val shape = if (glass) FlowGlassShapes.control else FlowShapes.pill
+                        val fill = when {
+                            glass && selected -> ExtendedTheme.colors.card
+                            glass -> Color.Transparent
+                            selected -> palette.primaryContainer
+                            else -> palette.surfaceContainer
+                        }
+                        Box(Modifier.weight(1f).heightIn(min = if (glass) FlowSpacing.control else FlowSpacing.touch)
+                            .clip(shape).background(fill).selectable(selected, role = Role.RadioButton) {
+                                levelFilter = index
+                                coroutineScope.launch { listState.scrollToItem(0) }
+                            }, contentAlignment = Alignment.Center) {
+                            Text(label, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (!glass && selected) palette.onPrimaryContainer else palette.onSurface)
+                        }
+                    }
                 }
                 if (loading) {
-                    Text(
-                        text = "…",
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                    )
+                    Box(Modifier.size(FlowSpacing.touch), contentAlignment = Alignment.Center) { PlatformLoading(Modifier.size(20.dp)) }
+                } else IconButton(onClick = { coroutineScope.launch { refresh() } }) {
+                    Icon(Icons.Rounded.Refresh, stringResource(R.string.btn_refresh), tint = palette.primary)
                 }
             }
-            val filterLevel: Char? = LEVEL_FILTERS.getOrNull(levelFilter)?.second
-            val filtered = if (filterLevel == null) entries else entries.filter { it.level == filterLevel }
             LazyColumn(
+                flingBehavior = platformFling(),
                 state = listState,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(filtered, key = { it.id }) { entry ->
-                    val levelColor = LEVEL_COLORS[entry.level] ?: ExtendedTheme.colors.textSecondary
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "${entry.time}  ${entry.level}/${entry.tag}",
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = levelColor,
-                            fontWeight = FontWeight.Medium
-                        )
-                        if (entry.message.isNotBlank()) {
-                            Text(
-                                text = entry.message,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = ExtendedTheme.colors.text,
-                                modifier = Modifier.padding(start = 8.dp)
-                            )
+                    val accent = when (entry.level) {
+                        'F', 'E' -> palette.error
+                        'W' -> palette.tertiary
+                        'I' -> palette.primary
+                        else -> palette.onSurfaceVariant
+                    }
+                    Column(Modifier.fillMaxWidth().padding(vertical = FlowSpacing.small)
+                        .then(if (glass) Modifier.background(ExtendedTheme.colors.card, FlowGlassShapes.item)
+                            .padding(FlowSpacing.postPadding) else Modifier.padding(horizontal = FlowSpacing.small)),
+                        verticalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+                            Text(entry.level.toString(), Modifier.background(accent.copy(alpha = .10f),
+                                if (glass) FlowGlassShapes.control else FlowShapes.pill).padding(horizontal = 7.dp, vertical = 2.dp),
+                                color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text(entry.tag, Modifier.weight(1f), color = palette.onSurface, fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(entry.time, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = palette.onSurfaceVariant)
                         }
+                        if (entry.message.isNotBlank()) Text(entry.message, fontSize = 13.sp, lineHeight = 18.sp,
+                            fontFamily = if (glass) androidx.compose.material3.MaterialTheme.typography.bodyMedium.fontFamily else FontFamily.Monospace, color = palette.onSurface)
                     }
                 }
                 if (!loading && filtered.isEmpty()) {

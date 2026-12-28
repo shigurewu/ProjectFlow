@@ -15,9 +15,10 @@ import androidx.compose.animation.core.spring
 object MotionTokens {
     /** 快速微动效（开关、指示器小幅反馈）。 */
     const val DurationFast = 150
+    const val DurationControl = 180
 
     /** 常规过渡（Tab 淡入、退场淡出）。 */
-    const val DurationNormal = 220
+    const val DurationNormal = 320
 
     /** 短促淡出（Tab 旧内容移出）。 */
     const val DurationExit = 140
@@ -29,10 +30,10 @@ object MotionTokens {
     const val DurationHandover = 260
 
     /** 进入：强调减速（快起步、缓收尾）。 */
-    val EasingEnter = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+    val EasingEnter = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
     /** 退出：强调加速（缓起步、快离场）。 */
-    val EasingExit = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+    val EasingExit = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
     /** 标准曲线（位移/缩放类）。 */
     val EasingStandard = FastOutSlowInEasing
@@ -40,4 +41,9 @@ object MotionTokens {
     /** 无回弹快速落定（Dock 指示器、槽位对齐）。 */
     fun <T> springSnap(): SpringSpec<T> =
         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1000f)
+
+    fun <T> pixelIndicator(): SpringSpec<T> = spring(dampingRatio = .8f, stiffness = 420f)
+    fun <T> pixelBar(entering: Boolean): SpringSpec<T> =
+        if (entering) spring(dampingRatio = .88f, stiffness = 460f)
+        else spring(dampingRatio = 1f, stiffness = 630f)
 }

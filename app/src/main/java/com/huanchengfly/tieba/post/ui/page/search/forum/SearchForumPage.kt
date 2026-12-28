@@ -1,5 +1,9 @@
 package com.huanchengfly.tieba.post.ui.page.search.forum
 
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.widgets.compose.GlassDirectoryRow
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.huanchengfly.tieba.post.ui.widgets.compose.GroupedListHeading
+import com.huanchengfly.tieba.post.ui.widgets.compose.fluxListCard
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
@@ -37,12 +43,11 @@ import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.search.SearchUiEvent
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
-import com.huanchengfly.tieba.post.ui.widgets.compose.PullRefreshLogoIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowRefreshBox
 import com.huanchengfly.tieba.post.ui.widgets.compose.Chip
 import com.huanchengfly.tieba.post.ui.widgets.compose.ErrorScreen
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
@@ -128,7 +133,7 @@ fun SearchForumPage(
             }
         }
     ) {
-        Box(
+        FlowRefreshBox(pullRefreshState, isRefreshing,
             modifier = Modifier
                 .fillMaxSize()
                 .pullRefresh(pullRefreshState)
@@ -136,17 +141,7 @@ fun SearchForumPage(
             MyLazyColumn(modifier = Modifier.fillMaxSize()) {
                 if (showExactMatchResult) {
                     stickyHeader(key = "ExactMatchHeader") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(ExtendedTheme.colors.background)
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Chip(
-                                text = stringResource(id = R.string.title_exact_match),
-                                invertColor = true
-                            )
-                        }
+                        GroupedListHeading(stringResource(R.string.title_exact_match))
                     }
                     item(key = "ExactMatch") {
                         SearchForumItem(
@@ -159,20 +154,12 @@ fun SearchForumPage(
                 }
                 if (showFuzzyMatchResult) {
                     stickyHeader(key = "FuzzyMatchHeader") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(ExtendedTheme.colors.background)
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Chip(
-                                text = stringResource(id = R.string.title_fuzzy_match),
-                                invertColor = false
-                            )
-                        }
+                        GroupedListHeading(stringResource(R.string.title_fuzzy_match))
                     }
-                    items(fuzzyMatchForumList) {
+                    itemsIndexed(fuzzyMatchForumList) { index, it ->
                         SearchForumItem(
+                            first = index == 0,
+                            last = index == fuzzyMatchForumList.lastIndex,
                             item = it,
                             onClick = {
                                 navigator.navigate(ForumPageDestination(it.forumName.orEmpty()))
@@ -182,13 +169,6 @@ fun SearchForumPage(
                 }
             }
 
-            PullRefreshLogoIndicator(
-                refreshing = isRefreshing,
-                state = pullRefreshState,
-                modifier = Modifier.align(Alignment.TopCenter),
-                backgroundColor = ExtendedTheme.colors.pullRefreshIndicator,
-                contentColor = ExtendedTheme.colors.onPrimary,
-            )
         }
     }
 
@@ -196,15 +176,23 @@ fun SearchForumPage(
 
 @Composable
 private fun SearchForumItem(
+    first: Boolean = true,
+    last: Boolean = true,
     item: SearchForumBean.ForumInfoBean,
     iconColor: Color = ExtendedTheme.colors.primary,
     onClick: () -> Unit,
 ) {
-    val postNumSting = stringResource(id = R.string.forum_concern_num, item.postNum)
+    val postNumSting = stringResource(id = R.string.forum_post_num, item.postNum)
     val concernNumString = stringResource(id = R.string.forum_concern_num, item.concernNum)
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        GlassDirectoryRow(item.avatar, AnnotatedString(stringResource(R.string.title_forum, item.forumNameShow.orEmpty())),
+            item.slogan?.takeIf { it.isNotBlank() } ?: item.intro, onClick, modifier = Modifier.fluxListCard(first, last), divider = !last, forum = true,
+            statistics = "$concernNumString · $postNumSting")
+        return
+    }
     Row(
         modifier = Modifier
-            .fillMaxWidth()
+            .fluxListCard(first, last)
             .debounceClickable(onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,

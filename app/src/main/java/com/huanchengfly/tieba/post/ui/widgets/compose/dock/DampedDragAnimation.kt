@@ -21,7 +21,7 @@ import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.util.fastFirstOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -38,11 +38,10 @@ internal class DampedDragAnimation(
     val visibilityThreshold: Float,
     val initialScale: Float,
     val pressedScale: Float,
-    val canDrag: (Offset) -> Boolean = { true },
     val onDragStarted: DampedDragAnimation.(position: Offset) -> Unit,
     val onDragStopped: DampedDragAnimation.() -> Unit,
     val onDragCancelled: DampedDragAnimation.() -> Unit = onDragStopped,
-    val onDrag: DampedDragAnimation.(size: IntSize, dragAmount: Offset) -> Unit,
+    val onDrag: DampedDragAnimation.(position: Offset) -> Unit,
 ) {
     private val valueAnimationSpec = spring(1f, 1000f, visibilityThreshold)
     private val velocityAnimationSpec = spring(0.5f, 300f, visibilityThreshold * 10f)
@@ -67,10 +66,11 @@ internal class DampedDragAnimation(
     val scaleY: Float get() = scaleYAnimation.value
     val velocity: Float get() = velocityAnimation.value
 
-    val modifier: Modifier = Modifier.pointerInput(Unit) {
-        inspectDragGestures(
-            onDragStart = { down ->
-                onDragStarted(down.position)
+    // Tabs own taps. Only claim the pointer after horizontal touch slop.
+    val modifier: Modifier = Modifier.pointerInput(this@DampedDragAnimation) {
+        detectHorizontalDragGestures(
+            onDragStart = { position ->
+                onDragStarted(position)
                 press()
             },
             onDragEnd = {
@@ -81,9 +81,8 @@ internal class DampedDragAnimation(
                 onDragCancelled()
                 release()
             },
-        ) { change, dragAmount ->
-            if (canDrag(change.position) && canDrag(change.previousPosition)) onDrag(size, dragAmount)
-        }
+            onHorizontalDrag = { change, _ -> onDrag(change.position) },
+        )
     }
 
     fun press() {

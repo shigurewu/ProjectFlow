@@ -1,6 +1,11 @@
 package com.huanchengfly.tieba.post.ui.page.forum.detail
 
-import android.graphics.Typeface
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -61,6 +66,8 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 fun ForumDetailPage(
     forumId: Long,
     navigator: DestinationsNavigator,
+    memberCount: Int = 0,
+    threadCount: Int = 0,
     viewModel: ForumDetailViewModel = pageViewModel(),
 ) {
     LazyLoad(loaded = viewModel.initialized) {
@@ -118,6 +125,8 @@ fun ForumDetailPage(
                 forumInfo?.let {
                     ForumDetailContent(
                         forumInfo = it,
+                        memberCount = memberCount,
+                        threadCount = threadCount,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -129,85 +138,62 @@ fun ForumDetailPage(
 @Composable
 private fun ForumDetailContent(
     forumInfo: ImmutableHolder<RecommendForumInfo>,
+    memberCount: Int = 0,
+    threadCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val intro = remember(forumInfo) {
         forumInfo.get { content.plainText }
     }
-    Column(
-        modifier = modifier
-            .padding(horizontal = 16.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Avatar(
-                data = forumInfo.get { avatar },
-                size = Sizes.Medium,
-                contentDescription = null,
-            )
-            Text(
-                text = stringResource(id = R.string.title_forum, forumInfo.get { forum_name }),
-                style = MaterialTheme.typography.h6
-            )
-        }
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(color = ExtendedTheme.colors.chip)
-                .padding(vertical = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatCardItem(
-                statNum = forumInfo.get { member_count },
-                statText = stringResource(id = R.string.text_stat_follow)
-            )
-            HorizontalDivider(color = Color(if (ExtendedTheme.colors.isNightMode) 0xFF808080 else 0xFFDEDEDE))
-            StatCardItem(
-                statNum = forumInfo.get { thread_count },
-                statText = stringResource(id = R.string.text_stat_threads)
-            )
-        }
-        Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Chip(text = stringResource(id = R.string.title_forum_intro))
-            Column {
-                Text(text = forumInfo.get { slogan }, style = MaterialTheme.typography.body1)
-                Text(text = intro, style = MaterialTheme.typography.body1)
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val title = stringResource(R.string.title_forum, forumInfo.get { forum_name })
+    val stats = listOf(
+        stringResource(R.string.text_stat_follow) to (memberCount.takeIf { it > 0 } ?: forumInfo.get { member_count }),
+        stringResource(R.string.text_stat_threads) to (threadCount.takeIf { it > 0 } ?: forumInfo.get { thread_count })
+    )
+    val description = listOf(forumInfo.get { slogan }, intro).filter { it.isNotBlank() }.distinct()
+    Column(modifier.verticalScroll(rememberScrollState(), flingBehavior = platformFling()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (glass) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Avatar(data = forumInfo.get { avatar }, size = 64.dp, contentDescription = null)
+                Text(title, color = colors.onSurface, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+            Column(Modifier.fillMaxWidth().clip(FlowGlassShapes.group).background(colors.surfaceContainer)) {
+                stats.forEachIndexed { index, (label, count) ->
+                    if (index > 0) androidx.compose.material3.HorizontalDivider(
+                        Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = colors.outlineVariant)
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, Modifier.weight(1f), color = colors.onSurface)
+                        Text(count.getShortNumString(), color = colors.onSurfaceVariant)
+                    }
+                }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Avatar(data = forumInfo.get { avatar }, size = Sizes.Large, contentDescription = null)
+                Text(title, style = androidx.compose.material3.MaterialTheme.typography.headlineSmall, color = colors.onSurface)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                stats.forEach { (label, count) ->
+                    Column(Modifier.weight(1f).clip(FlowShapes.item).background(colors.secondaryContainer).padding(16.dp)) {
+                        Text(count.getShortNumString(), color = colors.onSecondaryContainer,
+                            style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
+                        Text(label, color = colors.onSecondaryContainer, fontSize = 13.sp)
+                    }
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun RowScope.StatCardItem(
-    statNum: Int,
-    statText: String,
-) {
-    Column(
-        modifier = Modifier.weight(1f),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = statNum.getShortNumString(),
-            fontSize = 20.sp,
-            fontFamily = FontFamily(
-                Typeface.createFromAsset(
-                    LocalContext.current.assets,
-                    "bebas.ttf"
-                )
-            ),
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = statText,
-            fontSize = 12.sp,
-            color = ExtendedTheme.colors.textSecondary
-        )
+        if (description.isNotEmpty()) {
+            Text(stringResource(R.string.title_forum_intro), color = if (glass) colors.onSurfaceVariant else colors.primary,
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Column(Modifier.fillMaxWidth().clip(if (glass) FlowGlassShapes.group else FlowShapes.item)
+                .background(colors.surfaceContainer).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                description.forEach { Text(it, color = colors.onSurface, style = MaterialTheme.typography.body1) }
+            }
+        }
     }
 }
 

@@ -1,9 +1,16 @@
 package com.huanchengfly.tieba.post.ui.page.main.user
 
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
 import android.graphics.Typeface
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,7 +33,10 @@ import androidx.compose.material.Scaffold
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Settings
@@ -61,7 +71,6 @@ import com.huanchengfly.tieba.post.ui.page.main.LocalMainBottomInsets
 import com.huanchengfly.tieba.post.ui.page.settings.components.AppearanceCard
 import com.huanchengfly.tieba.post.ui.page.settings.components.CardDivider
 import com.huanchengfly.tieba.post.ui.page.settings.components.SettingRow
-import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.AboutPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.FollowListPageDestination
@@ -71,7 +80,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ThreadStorePageDestinati
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.WebViewPageDestination
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
-import com.huanchengfly.tieba.post.ui.widgets.compose.PullRefreshLogoIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowRefreshBox
 import com.huanchengfly.tieba.post.ui.widgets.compose.HorizontalDivider
 import com.huanchengfly.tieba.post.ui.widgets.compose.ListMenuItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
@@ -277,7 +286,7 @@ fun UserPage(
         val pullRefreshState = rememberPullRefreshState(
             refreshing = isLoading,
             onRefresh = { viewModel.send(UserUiIntent.Refresh) })
-        Box(
+        FlowRefreshBox(pullRefreshState, isLoading,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(contentPaddings)
@@ -285,143 +294,185 @@ fun UserPage(
         ) {
             Column(
                 modifier = Modifier
-                    .verticalScroll(state = rememberScrollState())
+                    .verticalScroll(state = rememberScrollState(), flingBehavior = platformFling())
                     .fillMaxSize()
                     .padding(bottom = LocalMainBottomInsets.current)
             ) {
-                if (account != null) {
-                    // FluxDo 风格头部：左侧大标题用户名 + 签名，右侧大头像
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                navigator.navigate(UserProfilePageDestination(account!!.uid.toLong()))
-                            }
-                            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 16.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = account!!.nameShow ?: account!!.name,
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Black,
-                                color = ExtendedTheme.colors.text,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = account!!.intro ?: stringResource(id = R.string.tip_no_intro),
-                                fontSize = 13.sp,
-                                color = ExtendedTheme.colors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(16.dp))
-                        AsyncImage(
-                            imageUri = StringUtil.getAvatarUrl(account!!.portrait),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                        )
-                    }
-                    StatCard(
-                        account = account!!,
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(color = ExtendedTheme.colors.card)
-                            .padding(vertical = 18.dp),
-                        onFollowClick = {
-                            navigator.navigate(FollowListPageDestination(uid = account!!.uid.toLong()))
-                        },
-                        onFansClick = {
-                            navigator.navigate(FollowListPageDestination(uid = account!!.uid.toLong(), fans = true))
-                        },
-                        onPostsClick = {
-                            navigator.navigate(UserProfilePageDestination(uid = account!!.uid.toLong(), initialTab = "posts"))
-                        },
-                    )
-                } else if (isLoading) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 16.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 140.dp, height = 28.dp)
-                                    .placeholder(visible = true, color = ExtendedTheme.colors.chip)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 200.dp, height = 14.dp)
-                                    .placeholder(visible = true, color = ExtendedTheme.colors.chip)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .placeholder(visible = true, color = ExtendedTheme.colors.chip)
-                        )
-                    }
-                    StatCardPlaceholder(
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(color = ExtendedTheme.colors.card)
-                            .padding(vertical = 18.dp)
-                    )
+                if (LocalFlowDesign.current == FlowDesign.Glass) {
+                    GlassAccountSection(account, isLoading)
                 } else {
-                    // 未登录头部
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 16.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(id = R.string.tip_login),
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Black,
-                                color = ExtendedTheme.colors.text
+                    if (account != null) {
+                        // FluxDo 风格头部：左侧大标题用户名 + 签名，右侧大头像
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    navigator.navigate(UserProfilePageDestination(account!!.uid.toLong()))
+                                }
+                                .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 16.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = account!!.nameShow ?: account!!.name,
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = ExtendedTheme.colors.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = account!!.intro ?: stringResource(id = R.string.tip_no_intro),
+                                    fontSize = 13.sp,
+                                    color = ExtendedTheme.colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            AsyncImage(
+                                imageUri = StringUtil.getAvatarUrl(account!!.portrait),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(18.dp))
                             )
                         }
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.AccountCircle,
-                            contentDescription = null,
-                            tint = ExtendedTheme.colors.onChip,
+                        StatCard(
+                            account = account!!,
                             modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(color = ExtendedTheme.colors.chip)
+                                .padding(horizontal = 16.dp)
+                                .clip(com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.panel)
+                                .background(color = ExtendedTheme.colors.card)
+                                .padding(vertical = 18.dp),
+                            onFollowClick = {
+                                navigator.navigate(FollowListPageDestination(uid = account!!.uid.toLong()))
+                            },
+                            onFansClick = {
+                                navigator.navigate(FollowListPageDestination(uid = account!!.uid.toLong(), fans = true))
+                            },
+                            onPostsClick = {
+                                navigator.navigate(UserProfilePageDestination(uid = account!!.uid.toLong(), initialTab = "posts"))
+                            },
                         )
+                    } else if (isLoading) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 16.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 140.dp, height = 28.dp)
+                                        .placeholder(visible = true, color = ExtendedTheme.colors.chip)
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 200.dp, height = 14.dp)
+                                        .placeholder(visible = true, color = ExtendedTheme.colors.chip)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .placeholder(visible = true, color = ExtendedTheme.colors.chip)
+                            )
+                        }
+                        StatCardPlaceholder(
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .clip(com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.panel)
+                                .background(color = ExtendedTheme.colors.card)
+                                .padding(vertical = 18.dp)
+                        )
+                    } else {
+                        // 未登录头部
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { navigator.navigate(LoginPageDestination) }
+                                .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 16.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(id = R.string.tip_login),
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = ExtendedTheme.colors.text
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.AccountCircle,
+                                contentDescription = null,
+                                tint = ExtendedTheme.colors.onChip,
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(color = ExtendedTheme.colors.chip)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (account != null) {
+                            ProfileShortcut(
+                                icon = Icons.Rounded.CollectionsBookmark,
+                                title = stringResource(R.string.title_my_collect),
+                                modifier = Modifier.weight(1f),
+                                onClick = { navigator.navigate(ThreadStorePageDestination) }
+                            )
+                        }
+                        ProfileShortcut(
+                            icon = Icons.Rounded.History,
+                            title = stringResource(R.string.title_history),
+                            modifier = Modifier.weight(1f),
+                            onClick = { navigator.navigate(HistoryPageDestination) }
+                        )
+                        if (account != null) {
+                            ProfileShortcut(
+                                icon = Icons.Rounded.FavoriteBorder,
+                                title = stringResource(R.string.title_profile_concern_forums_tab, "").trim(),
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    navigator.navigate(UserProfilePageDestination(
+                                        uid = account!!.uid.toLong(),
+                                        initialTab = "concern_forums"
+                                    ))
+                                }
+                            )
+                        }
                     }
                 }
-                Spacer(modifier = Modifier.height(16.dp))
-                AppearanceCard {
-                    if (account != null) {
+                if (account != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    AppearanceCard {
                         SettingRow(
-                            icon = Icons.Rounded.CollectionsBookmark,
-                            title = stringResource(id = R.string.title_my_collect),
-                            onClick = { navigator.navigate(ThreadStorePageDestination) }
+                            icon = Icons.Rounded.Article,
+                            title = stringResource(R.string.title_profile_threads_tab, "").trim(),
+                            onClick = {
+                                navigator.navigate(UserProfilePageDestination(account!!.uid.toLong(), initialTab = "threads"))
+                            },
                         )
                         CardDivider()
+                        SettingRow(
+                            icon = Icons.AutoMirrored.Rounded.Reply,
+                            title = stringResource(R.string.title_profile_posts_tab, "").trim(),
+                            onClick = {
+                                navigator.navigate(UserProfilePageDestination(account!!.uid.toLong(), initialTab = "posts"))
+                            },
+                        )
                     }
-                    SettingRow(
-                        icon = Icons.Rounded.History,
-                        title = stringResource(id = R.string.title_history),
-                        onClick = { navigator.navigate(HistoryPageDestination) }
-                    )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 AppearanceCard {
@@ -454,13 +505,106 @@ fun UserPage(
                 Spacer(modifier = Modifier.height(24.dp))
             }
 
-            PullRefreshLogoIndicator(
-                refreshing = isLoading,
-                state = pullRefreshState,
-                modifier = Modifier.align(Alignment.TopCenter),
-                backgroundColor = ExtendedTheme.colors.pullRefreshIndicator,
-                contentColor = ExtendedTheme.colors.onPrimary,
-            )
         }
+    }
+}
+
+@Composable
+private fun ProfileShortcut(
+    icon: ImageVector,
+    title: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .clip(com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.item)
+            .background(colors.secondaryContainer)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer)
+        Text(
+            text = title,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = colors.onSecondaryContainer,
+        )
+    }
+}
+@Composable
+@OptIn(ExperimentalMaterialApi::class)
+private fun GlassAccountSection(account: Account?, loading: Boolean) {
+    val navigator = LocalNavigator.current
+    val uid = account?.uid?.toLongOrNull()
+    val colors = ExtendedTheme.colors
+    Text("我", Modifier.padding(start = 20.dp, top = 16.dp, bottom = 12.dp),
+        fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp, color = colors.text)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        .clip(FlowGlassShapes.group).background(colors.card)) {
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = account != null || !loading) {
+                if (uid != null) navigator.navigate(UserProfilePageDestination(uid))
+                else navigator.navigate(LoginPageDestination)
+            }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            val portrait = Modifier.size(64.dp).clip(CircleShape)
+            if (account == null) {
+                Icon(Icons.Rounded.AccountCircle, null, portrait.background(colors.chip), tint = colors.onChip)
+            } else {
+                AsyncImage(imageUri = StringUtil.getAvatarUrl(account.portrait), contentDescription = null,
+                    contentScale = ContentScale.Crop, modifier = portrait)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(account?.nameShow ?: account?.name ?: if (loading) "加载中…" else stringResource(R.string.tip_login),
+                    fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 27.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.text)
+                if (account != null) Text(account.intro ?: stringResource(R.string.tip_no_intro),
+                    fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.textSecondary)
+            }
+            if (account != null || !loading) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
+                Modifier.size(22.dp), tint = colors.textSecondary)
+        }
+        if (account != null && uid != null) {
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.divider))
+            Row(Modifier.fillMaxWidth()) {
+                GlassMetric(account.concernNum?.toString(), stringResource(R.string.text_stat_follow)) {
+                    navigator.navigate(FollowListPageDestination(uid = uid))
+                }
+                GlassMetric(account.fansNum?.toString(), stringResource(R.string.text_stat_fans)) {
+                    navigator.navigate(FollowListPageDestination(uid = uid, fans = true))
+                }
+                GlassMetric(account.postNum?.toString(), stringResource(R.string.title_stat_posts_num)) {
+                    navigator.navigate(UserProfilePageDestination(uid = uid, initialTab = "posts"))
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+    AppearanceCard {
+        if (uid != null) {
+            SettingRow(Icons.Rounded.CollectionsBookmark, stringResource(R.string.title_my_collect),
+                onClick = { navigator.navigate(ThreadStorePageDestination) })
+            CardDivider()
+            SettingRow(Icons.Rounded.FavoriteBorder, stringResource(R.string.title_profile_concern_forums_tab, "").trim(),
+                onClick = { navigator.navigate(UserProfilePageDestination(uid = uid, initialTab = "concern_forums")) })
+            CardDivider()
+        }
+        SettingRow(Icons.Rounded.History, stringResource(R.string.title_history),
+            onClick = { navigator.navigate(HistoryPageDestination) })
+    }
+}
+
+@Composable
+private fun RowScope.GlassMetric(value: String?, label: String, onClick: () -> Unit) {
+    Column(Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value ?: "0", fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = ExtendedTheme.colors.text)
+        Text(label, fontSize = 13.sp, color = ExtendedTheme.colors.textSecondary)
     }
 }

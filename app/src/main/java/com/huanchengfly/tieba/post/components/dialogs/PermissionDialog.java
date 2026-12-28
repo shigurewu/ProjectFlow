@@ -1,130 +1,68 @@
 package com.huanchengfly.tieba.post.components.dialogs;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
-import android.view.View;
-import android.widget.Button;
-import android.widget.CheckBox;
-import android.widget.ImageView;
-import android.widget.TextView;
-
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
-
 import com.huanchengfly.tieba.post.R;
 import com.huanchengfly.tieba.post.interfaces.OnDeniedCallback;
 import com.huanchengfly.tieba.post.interfaces.OnGrantedCallback;
 import com.huanchengfly.tieba.post.models.PermissionBean;
+import com.huanchengfly.tieba.post.ui.widgets.compose.ActivityPromptKt;
 import com.huanchengfly.tieba.post.utils.SharedPreferencesUtil;
+import kotlin.Unit;
 
-public class PermissionDialog extends AlertDialog implements View.OnClickListener {
+public class PermissionDialog {
     public static final int STATE_DENIED = 2;
     public static final int STATE_ALLOW = 1;
     public static final int STATE_UNSET = 0;
-    private final TextView titleView;
-    private final ImageView iconView;
-    private final Button allowBtn;
-    private final Button deniedBtn;
-    private final CheckBox checkBox;
-    private PermissionBean permissionBean;
+    private final Context context;
+    private final PermissionBean permissionBean;
     private OnGrantedCallback onGrantedCallback;
     private OnDeniedCallback onDeniedCallback;
 
     public PermissionDialog(@NonNull Context context, @NonNull PermissionBean permissionBean) {
-        super(context, false, null);
-        View contentView = View.inflate(context, R.layout.dialog_permission, null);
-        setPermissionBean(permissionBean);
-        titleView = contentView.findViewById(R.id.permission_title);
-        iconView = contentView.findViewById(R.id.permission_icon);
-        allowBtn = contentView.findViewById(R.id.permission_actions_allow);
-        deniedBtn = contentView.findViewById(R.id.permission_actions_denied);
-        checkBox = contentView.findViewById(R.id.permission_actions_checkbox);
-        setView(contentView);
-        initView();
-    }
-
-    public PermissionBean getPermissionBean() {
-        return permissionBean;
-    }
-
-    public PermissionDialog setPermissionBean(PermissionBean permissionBean) {
+        this.context = context;
         this.permissionBean = permissionBean;
+    }
+
+    public PermissionDialog setOnGrantedCallback(OnGrantedCallback callback) {
+        onGrantedCallback = callback;
         return this;
     }
 
-    public OnGrantedCallback getOnGrantedCallback() {
-        return onGrantedCallback;
-    }
-
-    public PermissionDialog setOnGrantedCallback(OnGrantedCallback onGrantedCallback) {
-        this.onGrantedCallback = onGrantedCallback;
+    public PermissionDialog setOnDeniedCallback(OnDeniedCallback callback) {
+        onDeniedCallback = callback;
         return this;
     }
 
-    public OnDeniedCallback getOnDeniedCallback() {
-        return onDeniedCallback;
-    }
-
-    public PermissionDialog setOnDeniedCallback(OnDeniedCallback onDeniedCallback) {
-        this.onDeniedCallback = onDeniedCallback;
-        return this;
-    }
-
-    private void initView() {
-        if (permissionBean == null) {
-            throw new IllegalArgumentException();
-        }
-        titleView.setText(permissionBean.getTitle());
-        iconView.setImageResource(permissionBean.getIcon());
-        allowBtn.setOnClickListener(this);
-        deniedBtn.setOnClickListener(this);
-    }
-
-    @SuppressLint("ApplySharedPref")
-    @Override
-    public void onClick(View v) {
-        // AGP 9 起 R.id 不再是编译期常量，改用 if-else
-        if (v.getId() == R.id.permission_actions_allow) {
-            if (getOnGrantedCallback() != null) {
-                getOnGrantedCallback().onGranted(checkBox.isChecked());
-            }
-            if (checkBox.isChecked()) {
-                SharedPreferencesUtil.get(v.getContext(), SharedPreferencesUtil.SP_PERMISSION)
-                        .edit()
-                        .putInt(permissionBean.getData() + "_" + permissionBean.getId(), STATE_ALLOW)
-                        .commit();
-            }
-            dismiss();
-        } else if (v.getId() == R.id.permission_actions_denied) {
-            if (getOnDeniedCallback() != null) {
-                getOnDeniedCallback().onDenied(checkBox.isChecked());
-            }
-            if (checkBox.isChecked()) {
-                SharedPreferencesUtil.get(v.getContext(), SharedPreferencesUtil.SP_PERMISSION)
-                        .edit()
-                        .putInt(permissionBean.getData() + "_" + permissionBean.getId(), STATE_DENIED)
-                        .commit();
-            }
-            dismiss();
+    private void deliver(int state, boolean remember) {
+        if (state == STATE_ALLOW) {
+            if (onGrantedCallback != null) onGrantedCallback.onGranted(remember);
+        } else if (onDeniedCallback != null) {
+            onDeniedCallback.onDenied(remember);
         }
     }
 
-    @Override
     public void show() {
-        int state = SharedPreferencesUtil.get(getContext(), SharedPreferencesUtil.SP_PERMISSION).getInt(permissionBean.getData() + "_" + permissionBean.getId(), STATE_UNSET);
+        String key = permissionBean.getData() + "_" + permissionBean.getId();
+        android.content.SharedPreferences prefs =
+                SharedPreferencesUtil.get(context, SharedPreferencesUtil.SP_PERMISSION);
+        int state = prefs.getInt(key, STATE_UNSET);
         if (state != STATE_UNSET) {
-            if (state == STATE_ALLOW) {
-                if (getOnGrantedCallback() != null) {
-                    getOnGrantedCallback().onGranted(true);
-                }
-            } else if (state == STATE_DENIED) {
-                if (getOnDeniedCallback() != null) {
-                    getOnDeniedCallback().onDenied(true);
-                }
-            }
-        } else {
-            super.show();
+            deliver(state, true);
+            return;
         }
+        ActivityPromptKt.showActivityPrompt(context, permissionBean.getTitle(), "",
+                R.string.button_allow, R.string.button_denied, false, permissionBean.getIcon(),
+                remember -> {
+                    if (remember) prefs.edit().putInt(key, STATE_DENIED).apply();
+                    deliver(STATE_DENIED, remember);
+                    return Unit.INSTANCE;
+                },
+                remember -> {
+                    if (remember) prefs.edit().putInt(key, STATE_ALLOW).apply();
+                    deliver(STATE_ALLOW, remember);
+                    return Unit.INSTANCE;
+                });
     }
 
     public static class CustomPermission {

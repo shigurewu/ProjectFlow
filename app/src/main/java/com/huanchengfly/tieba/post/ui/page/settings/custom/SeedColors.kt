@@ -13,6 +13,7 @@ internal data class SeedPreset(
 )
 
 internal val SeedPresets: List<SeedPreset> = listOf(
+    SeedPreset("0xFF4E9EF5", R.string.seed_frosted),
     SeedPreset("0xFF2196F3", R.string.seed_default),
     SeedPreset("0xFF116682", R.string.seed_ocean),
     SeedPreset("0xFF8E4955", R.string.seed_sakura),

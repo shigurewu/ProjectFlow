@@ -2,12 +2,10 @@ package com.huanchengfly.tieba.post.ui.widgets.compose
 
 import android.content.Context
 import android.graphics.Color
-import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -21,7 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformInlineAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.Image
@@ -40,8 +38,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -242,25 +240,34 @@ fun NetworkImage(
     skipNetworkCheck: Boolean = false,
     enablePreview: Boolean = false,
     showRetry: Boolean = false,
+    onDecodedSize: ((IntSize) -> Unit)? = null,
+    previewCacheKey: String? = null,
+    onCached: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
 
-    var shouldLoad by remember { mutableStateOf(shouldLoadImage(context, skipNetworkCheck)) }
-    val enableClick = remember(photoViewData, shouldLoad) { photoViewData != null || !shouldLoad }
+    var shouldLoad by remember(imageUri, skipNetworkCheck) { mutableStateOf(shouldLoadImage(context, skipNetworkCheck)) }
+    val enableClick = photoViewData != null || !shouldLoad
 
     val colorMask =
         if (ExtendedTheme.colors.isNightMode && context.appPreferences.imageDarkenWhenNightMode) {
             MaskTransformation(Color.parseColor("#99000000"))
         } else null
 
+    // Resolve window position only when the user requests a preview.
+    val previewCoordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
     var layoutSize by remember { mutableStateOf(IntSize.Zero) }
 
     var layoutOffset by remember { mutableStateOf(Offset.Zero) }
 
-    val request = remember(imageUri, shouldLoad, colorMask) {
+    val request = remember(imageUri, shouldLoad, colorMask, previewCacheKey) {
         DisplayRequest(context, imageUri) {
-            placeholder(ThumbnailMemoryCacheStateImage())
-            crossfade(fadeStart = false)
+            val thumbnail = ThumbnailMemoryCacheStateImage()
+            placeholder(if (previewCacheKey != null)
+                com.github.panpf.sketch.stateimage.MemoryCacheStateImage(previewCacheKey, thumbnail)
+            else thumbnail)
+            // The thumbnail is already visible. Fading it again exposes the empty slot during back.
+            if (previewCacheKey == null) crossfade(fadeStart = false)
             if (!shouldLoad) {
                 depth(Depth.LOCAL)
             }
@@ -272,6 +279,16 @@ fun NetworkImage(
 
     var retryCount by remember(imageUri) { mutableStateOf(0) }
     val state = key(imageUri, retryCount) { rememberAsyncImageState() }
+    val decodedSizeCallback by rememberUpdatedState(onDecodedSize)
+    val cacheCallback by rememberUpdatedState(onCached)
+    val result = state.result
+    LaunchedEffect(result, onDecodedSize != null, onCached != null) {
+        if (result is DisplayResult.Success) {
+            cacheCallback?.invoke(result.requestCacheKey)
+            val info = result.imageInfo
+            if (info.width > 0 && info.height > 0) decodedSizeCallback?.invoke(IntSize(info.width, info.height))
+        }
+    }
     val showImagePlaceholder by remember(state) {
         derivedStateOf { state.result !is DisplayResult.Success }
     }
@@ -284,7 +301,7 @@ fun NetworkImage(
         }
     }
 
-    var isLongPressing by remember { mutableStateOf(false) }
+    var isLongPressing by remember(imageUri) { mutableStateOf(false) }
 
     if (enablePreview) {
         PreviewImage(
@@ -299,15 +316,21 @@ fun NetworkImage(
 
     Box(
         modifier = Modifier
-            .pointerInput(enableClick) {
+            .pointerInput(imageUri, photoViewData, enableClick, enablePreview) {
                 if (enableClick) {
                     detectTapGestures(
                         onLongPress = {
-                            isLongPressing = true
+                            if (enablePreview) {
+                                val coords = previewCoordinates.value
+                                if (coords != null && coords.isAttached) {
+                                    layoutSize = coords.size
+                                    layoutOffset = coords.positionInWindow()
+                                    isLongPressing = true
+                                }
+                            }
                         },
                         onPress = {
-                            tryAwaitRelease()
-                            isLongPressing = false
+                            try { tryAwaitRelease() } finally { isLongPressing = false }
                         },
                         onTap = {
                             if (!shouldLoad) {
@@ -324,18 +347,13 @@ fun NetworkImage(
                     )
                 }
             }
-            .pointerInput(Unit) {
-                detectDragGesturesAfterLongPress { change, dragAmount ->
-                    Log.i("NetworkImage", "dragAmount: $dragAmount")
-                }
-            }
             .then(modifier)
     ) {
         if (showImagePlaceholder) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(MaterialTheme.colors.onSurface.copy(alpha = 0.06f)),
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -345,7 +363,7 @@ fun NetworkImage(
                         Icons.Rounded.Image
                     },
                     contentDescription = null,
-                    tint = MaterialTheme.colors.onSurface.copy(alpha = 0.24f),
+                    tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(28.dp)
                 )
             }
@@ -354,18 +372,13 @@ fun NetworkImage(
             request = request,
             modifier = Modifier
                 .fillMaxSize()
-                .onSizeChanged {
-                    layoutSize = it
-                }
-                .onGloballyPositioned {
-                    layoutOffset = it.positionInWindow()
-                },
+                .then(if (enablePreview) Modifier.onPlaced { previewCoordinates.value = it } else Modifier),
             contentDescription = contentDescription,
             contentScale = contentScale,
             state = state,
         )
         if (showRetry && shouldLoad && state.result is DisplayResult.Error) {
-            TextButton(
+            PlatformInlineAction(
                 onClick = { retryCount++ },
                 modifier = Modifier.align(Alignment.Center),
             ) {

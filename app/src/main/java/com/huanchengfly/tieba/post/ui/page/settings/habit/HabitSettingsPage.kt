@@ -1,5 +1,7 @@
 package com.huanchengfly.tieba.post.ui.page.settings.habit
 
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
-import androidx.compose.material.RadioButton
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.BrandingWatermark
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.outlined.SpeakerNotesOff
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.WatchLater
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,7 +93,7 @@ fun HabitSettingsPage(
     anchor: String = "",
 ) {
     MyScaffold(
-        backgroundColor = Color.Transparent,
+        backgroundColor = com.huanchengfly.tieba.post.ui.page.settings.components.settingsCanvas,
         topBar = {
             TitleCentredToolbar(
                 title = {
@@ -108,16 +111,18 @@ fun HabitSettingsPage(
         val context = LocalContext.current
         // 设置搜索锚点定位
         val listState = rememberLazyListState()
+        var initialAnchorHandled by androidx.compose.runtime.saveable.rememberSaveable(anchor) { mutableStateOf(false) }
         LaunchedEffect(anchor) {
-            if (anchor.isNotBlank()) {
+            if (!initialAnchorHandled && anchor.isNotBlank()) {
+                initialAnchorHandled = true
                 val index = habitSettingsItemKeys.indexOf(anchor)
                 if (index >= 0) {
-                    kotlinx.coroutines.delay(150)
                     listState.animateScrollToItem(index)
                 }
             }
         }
         LazyColumn(
+            flingBehavior = platformFling(),
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
@@ -200,8 +205,6 @@ fun HabitSettingsPage(
             }
             item(key = "browse") {
                 AppearanceCard {
-                    StartPageSelector()
-                    CardDivider()
                     ListSettingRow(
                         icon = Icons.Outlined.CalendarViewDay,
                         title = stringResource(id = R.string.title_settings_default_sort_type),
@@ -226,22 +229,8 @@ fun HabitSettingsPage(
                         key = "forumFabFunction",
                     )
                     CardDivider()
-                    SwitchSettingRow(
-                        icon = Icons.AutoMirrored.Rounded.Reply,
-                        title = stringResource(id = R.string.title_predictive_back),
-                        summaryProvider = { context.getString(R.string.summary_predictive_back) },
-                        key = "predictive_back",
-                        defaultValue = true,
-                    )
-                    CardDivider()
-                    SwitchSettingRow(
-                        icon = Icons.AutoMirrored.Rounded.Sort,
-                        title = stringResource(id = R.string.title_auto_hide_bottom_bar),
-                        summary = stringResource(id = R.string.tip_auto_hide_bottom_bar_summary),
-                        key = "auto_hide_bottom_bar",
-                        defaultValue = false,
-                    )
-                    CardDivider()
+
+
                     SwitchSettingRow(
                         icon = Icons.Outlined.WatchLater,
                         title = stringResource(id = R.string.settings_home_page_show_history_forum),
@@ -289,14 +278,7 @@ fun HabitSettingsPage(
             }
             item(key = "privacy") {
                 AppearanceCard {
-                    SwitchSettingRow(
-                        icon = Icons.Outlined.NotificationsOff,
-                        title = stringResource(id = R.string.title_hide_notification_dot),
-                        summary = stringResource(id = R.string.summary_hide_notification_dot),
-                        key = "hideNotificationDot",
-                        defaultValue = false,
-                    )
-                    CardDivider()
+
                     SwitchSettingRow(
                         icon = Icons.Outlined.AddModerator,
                         title = stringResource(id = R.string.settings_incognito_mode),
@@ -335,7 +317,7 @@ fun HabitSettingsPage(
  * 点选写入 defaultStart（0=首页，1=动态页）。
  */
 @Composable
-private fun StartPageSelector() {
+internal fun StartPageSelector() {
     val hapticFeedback = LocalHapticFeedback.current
     var startPage by rememberPreferenceAsMutableState(
         key = intPreferencesKey("defaultStart"),
@@ -415,7 +397,7 @@ private fun StartPageOption(
                 else ExtendedTheme.colors.divider.copy(alpha = 0.6f),
                 shape = RoundedCornerShape(16.dp)
             )
-            .clickable(onClick = onClick)
+            .selectable(selected, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick)
             .padding(10.dp)
     ) {
         Box(
@@ -428,18 +410,7 @@ private fun StartPageOption(
             preview()
         }
         Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            RadioButton(selected = selected, onClick = null)
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.body2,
-                color = if (selected) ExtendedTheme.colors.text else ExtendedTheme.colors.textSecondary
-            )
-        }
+        com.huanchengfly.tieba.post.ui.widgets.compose.PlatformOption(title, selected)
     }
 }
 

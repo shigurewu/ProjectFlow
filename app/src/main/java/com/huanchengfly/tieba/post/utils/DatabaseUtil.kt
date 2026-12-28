@@ -57,7 +57,8 @@ object DatabaseUtil {
 
     suspend fun updateAccount(account: Account) = appDatabase.accountDao().update(account)
 
-    suspend fun deleteAccount(account: Account) = appDatabase.accountDao().delete(account)
+    suspend fun deleteAccountAndListRemaining(account: Account) =
+        appDatabase.accountDao().deleteAndListRemaining(account)
 
     // ── History ─────────────────────────────────────────────────
     suspend fun getAllHistory(owner: String): List<History> = appDatabase.historyDao().getAll(owner)

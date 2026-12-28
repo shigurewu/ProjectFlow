@@ -1,4 +1,8 @@
-﻿package com.huanchengfly.tieba.post.ui.page.main.home
+package com.huanchengfly.tieba.post.ui.page.main.home
+
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
+import com.huanchengfly.tieba.post.ui.widgets.compose.MenuLabel
 
 import com.huanchengfly.tieba.post.utils.localDataOwner
 import android.content.Context
@@ -19,6 +23,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,8 +34,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.DropdownMenuItem
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
@@ -39,6 +43,13 @@ import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.text.style.TextOverflow
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.pullrefresh.pullRefresh
@@ -66,6 +77,7 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airbnb.lottie.compose.LottieAnimation
@@ -79,17 +91,16 @@ import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.main.LocalMainBottomInsets
-import com.huanchengfly.tieba.post.ui.page.main.LocalTabReselect
+import com.huanchengfly.tieba.post.ui.page.main.OnTabReselected
 import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SearchPageDestination
 import com.huanchengfly.tieba.post.ui.widgets.compose.ActionItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.EmptyIllustration
 import com.huanchengfly.tieba.post.ui.widgets.compose.EmptyState
-import com.huanchengfly.tieba.post.ui.widgets.compose.PullRefreshLogoIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowRefreshBox
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.Button
 import com.huanchengfly.tieba.post.ui.widgets.compose.Chip
@@ -122,7 +133,7 @@ private fun getGridCells(
     return if (listSingle) {
         GridCells.Fixed(1)
     } else {
-        GridCells.Adaptive(180.dp)
+        GridCells.Adaptive(156.dp)
     }
 }
 
@@ -141,17 +152,18 @@ fun SearchBox(
     modifier: Modifier = Modifier,
     backgroundColor: Color = ExtendedTheme.colors.topBarSurface,
     contentColor: Color = ExtendedTheme.colors.onTopBarSurface,
+    outerPadding: Dp = 12.dp,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = modifier
-            .background(ExtendedTheme.colors.topBar)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = outerPadding)
     ) {
         Surface(
             color = backgroundColor,
             contentColor = contentColor,
-            shape = RoundedCornerShape(12.dp),
+            shape = com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.pill,
             modifier = Modifier
                 .fillMaxWidth()
                 .debounceClickable(onClick = onClick)
@@ -159,20 +171,21 @@ fun SearchBox(
             Row(
                 verticalAlignment = CenterVertically,
                 modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .then(if (compact) Modifier.heightIn(min = 56.dp) else Modifier)
+                        .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 12.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = null,
                     modifier = Modifier
                         .align(CenterVertically)
-                        .size(24.dp),
+                        .size(if (compact) 20.dp else 24.dp),
                 )
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(modifier = Modifier.width(if (compact) 10.dp else 16.dp))
                 Text(
                     text = stringResource(id = R.string.hint_search),
                     modifier = Modifier.align(CenterVertically),
-                    fontSize = 14.sp
+                    fontSize = if (compact) 14.sp else 16.sp
                 )
             }
         }
@@ -185,6 +198,11 @@ private fun Header(
     modifier: Modifier = Modifier,
     invert: Boolean = false
 ) {
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        Text(text, modifier.padding(start = FlowSpacing.postPadding),
+            color = ExtendedTheme.colors.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        return
+    }
     Chip(
         text = text,
         modifier = Modifier
@@ -203,7 +221,7 @@ private fun ForumItemMenuContent(
     onCopyName: () -> Unit,
     onUnfollow: () -> Unit,
 ) {
-    DropdownMenuItem(
+    PlatformMenuItem(
         onClick = {
             if (isTopForum) {
                 onDeleteTopForum()
@@ -219,21 +237,21 @@ private fun ForumItemMenuContent(
             Text(text = stringResource(id = R.string.menu_top))
         }
     }
-    DropdownMenuItem(
+    PlatformMenuItem(
         onClick = {
             onCopyName()
             menuState.expanded = false
         }
     ) {
-        Text(text = stringResource(id = R.string.title_copy_forum_name))
+        MenuLabel(R.string.title_copy_forum_name)
     }
-    DropdownMenuItem(
+    PlatformMenuItem(
         onClick = {
             onUnfollow()
             menuState.expanded = false
         }
     ) {
-        Text(text = stringResource(id = R.string.button_unfollow))
+        MenuLabel(R.string.button_unfollow)
     }
 }
 
@@ -242,88 +260,31 @@ private fun ForumItemContent(
     item: HomeUiState.Forum,
     listSingle: Boolean
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = if (listSingle) 16.dp else 12.dp,
-                vertical = 12.dp
-            ),
-        verticalAlignment = CenterVertically
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // 两种列表风格均展示吧 Logo
-        Avatar(
-            data = item.avatar,
-            size = if (listSingle) 40.dp else 34.dp,
-            contentDescription = stringResource(R.string.forum_portrait)
-        )
-        Spacer(modifier = Modifier.width(if (listSingle) 14.dp else 8.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                .weight(1f),
-            horizontalAlignment = Alignment.Start,
-            verticalArrangement = Arrangement.Center
-        ) {
-            // 第二列：贴吧名称
-            Text(
-                color = ExtendedTheme.colors.text,
-                text = item.forumName,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            // 热度值显示
-            Text(
-                text = stringResource(
-                    R.string.hot_num,
-                    item.hotNum.getShortNumString()
-                ),
-                color = ExtendedTheme.colors.onChip,
-                fontSize = 10.sp
-            )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Avatar(data = item.avatar, size = if (listSingle) 40.dp else 32.dp,
+                contentDescription = null, shape = if (glass) FlowGlassShapes.control else CircleShape)
+            Column(Modifier.weight(1f)) {
+                Text(item.forumName, color = colors.onSurface, fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (listSingle) Text(stringResource(R.string.hot_num, item.hotNum.getShortNumString()),
+                    fontSize = 13.sp, lineHeight = 18.sp, color = colors.onSurfaceVariant)
+            }
+            if (listSingle) ForumLevel(item, glass)
         }
-
-        Spacer(modifier = Modifier.width(8.dp))
-        // 第三列：等级
-        Column(
-            modifier = Modifier
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.Center
-        ) {
-            // 等级显示
-            Box(
-                modifier = Modifier
-                    .width(54.dp)
-                    .background(
-                        color = ExtendedTheme.colors.chip,
-                        shape = RoundedCornerShape(3.dp)
-                    )
-                    .padding(vertical = 4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.align(Center),
-                ) {
-                    Text(
-                        text = "Lv.${item.levelId}",
-                        color = ExtendedTheme.colors.onChip,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.align(CenterVertically)
-                    )
-                    if (item.isSign) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = stringResource(id = R.string.tip_signed),
-                            modifier = Modifier
-                                .size(12.dp)
-                                .align(CenterVertically),
-                            tint = ExtendedTheme.colors.onChip
-                        )
-                    }
-                }
+        if (!listSingle) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.hot_num, item.hotNum.getShortNumString()),
+                    modifier = Modifier.weight(1f), fontSize = 12.sp, lineHeight = 16.sp,
+                    color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                ForumLevel(item, glass)
             }
         }
     }
@@ -341,7 +302,14 @@ private fun ForumItem(
 ) {
     val context = LocalContext.current
     val menuState = rememberMenuState()
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val shape = if (glass) FlowGlassShapes.item else com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowListLayout.current.cardShape
     LongClickMenu(
+        modifier = Modifier
+            .padding(horizontal = 4.dp)
+            .background(if (glass) ExtendedTheme.colors.card else colors.surfaceContainer, shape),
+        shape = shape,
         menuContent = {
             ForumItemMenuContent(
                 menuState = menuState,
@@ -404,7 +372,6 @@ fun HomePage(
     val isLoggedIn = remember(account) { account != null }
     // 登录态冷启动时账号改为后台加载：未登录就绪信号必须等账号首轮加载完成，
     // 否则首帧误判未登录会让启动屏提前退场、闪现「你还未登录」
-    val accountsLoaded by AccountUtil.accountsLoaded.collectAsState()
     val isEmpty by remember { derivedStateOf { forums.isEmpty() } }
     val showEmptyState by remember {
         derivedStateOf { isEmpty && (!isLoggedIn || hasLoaded) }
@@ -413,15 +380,12 @@ fun HomePage(
     val showHistoryForum by remember { derivedStateOf { context.appPreferences.homePageShowHistoryForum && historyForums.isNotEmpty() } }
     var listSingle by remember { mutableStateOf(context.appPreferences.listSingle) }
     val isError by remember { derivedStateOf { error != null } }
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val grid = rememberLazyGridState()
+    val titleCollapsed by remember(grid) { derivedStateOf { grid.firstVisibleItemIndex > 0 } }
+    val showGrid = !showEmptyState
     val gridCells by remember { derivedStateOf { getGridCells(context, listSingle) } }
 
-    LaunchedEffect(isLoading, hasLoaded, isLoggedIn, accountsLoaded) {
-        // 登录用户等首屏数据真正就绪再让启动屏退场(冷启动 isLoading 初始为 false,勿按首帧误判);
-        // 未登录无加载流程,账号首轮加载完成后才就绪
-        if (!isLoading && (hasLoaded || (!isLoggedIn && accountsLoaded))) {
-            com.huanchengfly.tieba.post.ui.widgets.compose.SplashState.markReady()
-        }
-    }
 
     onGlobalEvent<GlobalEvent.Refresh>(
         filter = { it.key == "home" }
@@ -430,11 +394,8 @@ fun HomePage(
     }
 
     // 底栏再次点击「首页」：直接监听 tick，确保一定触发刷新
-    val tabReselect = LocalTabReselect.current
-    LaunchedEffect(tabReselect.tick) {
-        if (tabReselect.tick > 0 && tabReselect.tabId == "home" && isLoggedIn) {
-            viewModel.send(HomeUiIntent.Refresh)
-        }
+    OnTabReselected("home", isLoggedIn) {
+        viewModel.send(HomeUiIntent.Refresh)
     }
 
     var unfollowForum by remember { mutableStateOf<HomeUiState.Forum?>(null) }
@@ -462,28 +423,52 @@ fun HomePage(
         }
     }
 
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
     MyScaffold(
         backgroundColor = Color.Transparent,
         topBar = {
-            Toolbar(
-                title = stringResource(id = R.string.title_main),
-                navigationIcon = accountNavIconIfCompact(),
-                actions = {
-                    ActionItem(
-                        icon = ImageVector.vectorResource(id = R.drawable.ic_oksign),
-                        contentDescription = stringResource(id = R.string.title_oksign)
-                    ) {
-                        TiebaUtil.startSign(context)
+            Column(modifier = Modifier.background(colors.background)) {
+                Toolbar(
+                    title = {
+                        if (!glass || (showGrid && titleCollapsed)) Text(
+                            stringResource(R.string.flow_spaces),
+                            style = if (glass) androidx.compose.material3.MaterialTheme.typography.titleMedium
+                                else androidx.compose.material3.MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    navigationIcon = accountNavIconIfCompact(),
+                    actions = {
+                        if (glass && showGrid && titleCollapsed) {
+                            ActionItem(Icons.Rounded.Search, stringResource(R.string.hint_search)) {
+                                navigator.navigate(SearchPageDestination)
+                            }
+                        }
+                        ActionItem(
+                            icon = ImageVector.vectorResource(id = R.drawable.ic_oksign),
+                            contentDescription = stringResource(id = R.string.title_oksign)
+                        ) {
+                            TiebaUtil.startSign(context)
+                        }
+                        ActionItem(
+                            icon = if (listSingle) Icons.Rounded.GridView else Icons.Outlined.ViewAgenda,
+                            contentDescription = stringResource(if (listSingle) R.string.title_switch_grid else R.string.title_switch_list_single)
+                        ) {
+                            context.appPreferences.listSingle = !listSingle
+                            listSingle = !listSingle
+                        }
                     }
-                    ActionItem(
-                        icon = Icons.Outlined.ViewAgenda,
-                        contentDescription = stringResource(id = R.string.title_switch_list_single)
-                    ) {
-                        context.appPreferences.listSingle = !listSingle
-                        listSingle = !listSingle
-                    }
+                )
+                if (glass && !showGrid) GlassCommunityHeading { navigator.navigate(SearchPageDestination) }
+                if (!glass) SearchBox(
+                    outerPadding = FlowSpacing.medium,
+                    modifier = Modifier.padding(bottom = FlowSpacing.small),
+                    backgroundColor = colors.surfaceContainerHigh,
+                    contentColor = colors.onSurfaceVariant
+                ) {
+                    navigator.navigate(SearchPageDestination)
                 }
-            )
+            }
         },
         modifier = Modifier.fillMaxSize(),
     ) { contentPaddings ->
@@ -491,15 +476,12 @@ fun HomePage(
             refreshing = isLoading,
             onRefresh = { if (isLoggedIn) viewModel.send(HomeUiIntent.Refresh) }
         )
-        Box(
+        FlowRefreshBox(pullRefreshState, isLoading,
             modifier = Modifier
                 .pullRefresh(pullRefreshState)
                 .padding(contentPaddings)
         ) {
             Column {
-                SearchBox(modifier = Modifier.padding(bottom = 4.dp)) {
-                    navigator.navigate(SearchPageDestination)
-                }
                 StateScreen(
                     isEmpty = showEmptyState,
                     isError = isError,
@@ -523,9 +505,21 @@ fun HomePage(
                 ) {
                     MyLazyVerticalGrid(
                         columns = gridCells,
-                        contentPadding = PaddingValues(bottom = 12.dp + LocalMainBottomInsets.current),
+                        state = grid,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        contentPadding = PaddingValues(
+                            start = 4.dp,
+                            end = 4.dp,
+                            bottom = 12.dp + LocalMainBottomInsets.current
+                        ),
                         modifier = Modifier.fillMaxSize(),
                     ) {
+                        if (glass && showGrid) {
+                            item(key = "community-heading", span = { GridItemSpan(maxLineSpan) }) {
+                                GlassCommunityHeading { navigator.navigate(SearchPageDestination) }
+                            }
+                        }
                         if (showHistoryForum) {
                             item(key = "HistoryForums", span = { GridItemSpan(maxLineSpan) }) {
                                 val rotate by animateFloatAsState(
@@ -566,6 +560,7 @@ fun HomePage(
                                     }
                                     AnimatedVisibility(visible = expandHistoryForum) {
                                         LazyRow(
+                                            flingBehavior = platformFling(),
                                             contentPadding = PaddingValues(bottom = 8.dp),
                                         ) {
                                             item(key = "Spacer1") {
@@ -579,8 +574,8 @@ fun HomePage(
                                                     modifier = Modifier
                                                         .padding(horizontal = 4.dp)
                                                         .height(IntrinsicSize.Min)
-                                                        .clip(RoundedCornerShape(100))
-                                                        .background(color = ExtendedTheme.colors.chip)
+                                                        .clip(CircleShape)
+                                                        .background(colors.surfaceContainerHigh)
                                                         .debounceClickable(onClick = {
                                                             navigator.navigate(
                                                                 ForumPageDestination(
@@ -600,6 +595,7 @@ fun HomePage(
                                                     )
                                                     Text(
                                                         text = it.title,
+                                                        color = colors.onSurface,
                                                         fontSize = 12.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         modifier = Modifier.padding(end = 4.dp)
@@ -684,13 +680,6 @@ fun HomePage(
                 }
             }
 
-            PullRefreshLogoIndicator(
-                refreshing = isLoading,
-                state = pullRefreshState,
-                modifier = Modifier.align(Alignment.TopCenter),
-                backgroundColor = ExtendedTheme.colors.pullRefreshIndicator,
-                contentColor = ExtendedTheme.colors.onPrimary,
-            )
         }
     }
 }
@@ -733,4 +722,73 @@ fun EmptyScreen(
             }
         },
     )
+}
+
+@Composable
+private fun GlassCommunityHeading(search: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = FlowSpacing.gutter, vertical = FlowSpacing.medium)) {
+        Text(stringResource(R.string.flow_spaces), color = ExtendedTheme.colors.text,
+            fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(FlowSpacing.medium))
+        Box(Modifier.fillMaxWidth().heightIn(min = FlowSpacing.touch)
+            .clip(FlowGlassShapes.control).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = search),
+            contentAlignment = Center) {
+            Row(Modifier.fillMaxWidth().background(ExtendedTheme.colors.text.copy(alpha = .075f), FlowGlassShapes.control)
+                .padding(horizontal = FlowSpacing.postPadding, vertical = FlowSpacing.medium),
+                horizontalArrangement = Arrangement.spacedBy(FlowSpacing.medium), verticalAlignment = CenterVertically) {
+                Icon(Icons.Rounded.Search, null, Modifier.size(20.dp), tint = ExtendedTheme.colors.textSecondary)
+                Text(stringResource(R.string.hint_search), color = ExtendedTheme.colors.textSecondary, fontSize = 16.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ForumLevel(item: HomeUiState.Forum, glass: Boolean) {
+    val palette = androidx.compose.material3.MaterialTheme.colorScheme
+    Row(Modifier.then(if (glass) Modifier else Modifier.background(palette.secondaryContainer, CircleShape)
+        .padding(horizontal = FlowSpacing.medium, vertical = FlowSpacing.small)),
+        verticalAlignment = CenterVertically, horizontalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
+        Text("Lv." + item.levelId, color = if (glass) ExtendedTheme.colors.textSecondary else palette.onSecondaryContainer,
+            fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        if (item.isSign) Icon(Icons.Rounded.Check, stringResource(R.string.tip_signed),
+            Modifier.size(16.dp), tint = if (glass) ExtendedTheme.colors.primary else palette.onSecondaryContainer)
+    }
+}
+
+@Composable
+private fun GlassForumRow(item: HomeUiState.Forum) {
+    Row(Modifier.fillMaxWidth().padding(FlowSpacing.postPadding), verticalAlignment = CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(FlowSpacing.postPadding)) {
+        Avatar(data = item.avatar, size = FlowSpacing.control, contentDescription = null, shape = FlowGlassShapes.control)
+        Column(Modifier.weight(1f)) {
+            Text(item.forumName, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold,
+                color = ExtendedTheme.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.hot_num, item.hotNum.getShortNumString()),
+                color = ExtendedTheme.colors.textSecondary, fontSize = 13.sp)
+        }
+        ForumLevel(item, true)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = ExtendedTheme.colors.textSecondary)
+    }
+}
+
+@Composable
+private fun ForumTile(item: HomeUiState.Forum) {
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    Column(Modifier.fillMaxWidth().padding(FlowSpacing.postPadding),
+        horizontalAlignment = Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Avatar(data = item.avatar, size = FlowSpacing.postAvatar,
+                contentDescription = null, shape = if (glass) FlowGlassShapes.control else CircleShape)
+            ForumLevel(item, glass)
+        }
+        Text(item.forumName, color = ExtendedTheme.colors.text,
+            fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 21.sp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(R.string.hot_num, item.hotNum.getShortNumString()),
+            color = ExtendedTheme.colors.textSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+    }
 }

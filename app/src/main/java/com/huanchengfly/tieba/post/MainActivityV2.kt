@@ -1,5 +1,7 @@
 package com.huanchengfly.tieba.post
 
+import com.huanchengfly.tieba.post.ui.widgets.compose.platformSheet
+
 import android.annotation.SuppressLint
 import android.app.job.JobInfo
 import android.app.job.JobScheduler
@@ -7,7 +9,6 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,27 +17,31 @@ import android.os.Looper
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.designsystem.theme.LaunchAppearance
+import com.huanchengfly.tieba.post.ui.common.theme.compose.followsSystemNight
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalPageFade
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import com.huanchengfly.tieba.post.ui.widgets.compose.ThreadOrigins
+import com.huanchengfly.tieba.post.ui.widgets.compose.LocalThreadTransition
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import com.huanchengfly.tieba.post.ui.theme.flow.navigationInput
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.MaterialTheme
+import androidx.compose.material.ModalBottomSheetState
 import androidx.compose.material.ModalBottomSheetValue
 import androidx.compose.material.Surface
 import androidx.compose.material.SwipeableDefaults
@@ -60,15 +65,17 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.plusAssign
@@ -79,7 +86,6 @@ import com.github.panpf.sketch.fetch.newFileUri
 import androidx.compose.material.navigation.BottomSheetNavigator
 import androidx.compose.material.navigation.ModalBottomSheetLayout
 import androidx.compose.material.navigation.bottomSheet
-import androidx.compose.material.navigation.rememberBottomSheetNavigator
 import com.stoyanvuchev.systemuibarstweaker.SystemUIBarsTweaker
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.arch.BaseComposeActivity
@@ -102,7 +108,6 @@ import com.huanchengfly.tieba.post.ui.utils.DevicePosture
 import com.huanchengfly.tieba.post.ui.utils.isBookPosture
 import com.huanchengfly.tieba.post.ui.utils.isSeparating
 import com.huanchengfly.tieba.post.update.UpdateManager
-import com.huanchengfly.tieba.post.ui.widgets.compose.AppSplashOverlay
 import com.huanchengfly.tieba.post.ui.widgets.compose.AlertDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.AvatarIcon
@@ -433,22 +438,52 @@ class MainActivityV2 : BaseComposeActivity() {
         }
     }
 
+    private var launchDesign: FlowDesign? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (android.os.Build.VERSION.SDK_INT < 31) setTheme(LaunchAppearance.cached(launchAppearance).style)
         val splashScreen = installSplashScreen()
-        splashScreen.setOnExitAnimationListener { splashScreenViewProvider ->
-            com.huanchengfly.tieba.post.ui.widgets.compose.SplashState.markSystemSplashDismissed()
-            splashScreenViewProvider.view.animate()
-                .alpha(0f)
-                .setDuration(240L)
-                .withEndAction {
-                    splashScreenViewProvider.remove()
+        val deadline = android.os.SystemClock.uptimeMillis() + 1500L
+        splashScreen.setKeepOnScreenCondition {
+            launchDesign == null && android.os.SystemClock.uptimeMillis() < deadline
+        }
+        splashScreen.setOnExitAnimationListener { provider ->
+            lifecycleScope.launch {
+                try {
+                    val glass = launchDesign?.let { it == FlowDesign.Glass } ?: cachedGlass
+                    val view = provider.view
+                    val target = if (glass) 1.065f else 0.92f
+                    val animation = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+                        view,
+                        android.animation.PropertyValuesHolder.ofFloat("alpha", 1f, 0f),
+                        android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, target),
+                        android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f, target)
+                    )
+                    animation.duration = if (glass) 320L else 230L
+                    animation.interpolator = if (glass)
+                        android.view.animation.PathInterpolator(0.32f, 0f, 0.18f, 1f)
+                    else android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+                    kotlinx.coroutines.suspendCancellableCoroutine<Unit> { continuation ->
+                        animation.addListener(object : android.animation.AnimatorListenerAdapter() {
+                            override fun onAnimationEnd(animator: android.animation.Animator) {
+                                if (continuation.isActive) continuation.resumeWith(Result.success(Unit))
+                            }
+                        })
+                        continuation.invokeOnCancellation { view.post { animation.cancel() } }
+                        animation.start()
+                    }
+                } finally {
+                    provider.remove()
+                    com.huanchengfly.tieba.post.ui.widgets.compose.SplashState.finished.value = true
                 }
-                .start()
+            }
         }
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            @Suppress("DEPRECATION")
+            setTaskDescription(android.app.ActivityManager.TaskDescription(getString(R.string.app_name), R.mipmap.project_flow_icon))
+        }
         StartupMetrics.mark("activity_created")
-        window.decorView.setBackgroundColor(0)
-        window.setBackgroundDrawable(ColorDrawable(0))
         launch {
             ClientUtils.setActiveTimestamp()
         }
@@ -531,7 +566,7 @@ class MainActivityV2 : BaseComposeActivity() {
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp),
                     border = BorderStroke(1.dp, ExtendedTheme.colors.divider),
-                    shape = RoundedCornerShape(6.dp)
+                    shape = com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.panel
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -573,6 +608,24 @@ class MainActivityV2 : BaseComposeActivity() {
     @OptIn(ExperimentalMaterialApi::class)
     @Composable
     override fun Content() {
+        val currentDesign = LocalFlowDesign.current
+        val followSystem = followsSystemNight()
+        val dark = ExtendedTheme.colors.isNightMode
+        LaunchedEffect(currentDesign, followSystem, dark) {
+            val glass = currentDesign == FlowDesign.Glass
+            val appearance = LaunchAppearance.resolve(glass, followSystem, dark)
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                splashScreen.setSplashScreenTheme(appearance.style)
+            }
+            launchAppearance.edit()
+                .putBoolean("glass", glass)
+                .putBoolean("followSystem", followSystem)
+                .putBoolean("dark", dark)
+                .apply()
+        }
+        androidx.compose.runtime.SideEffect {
+            if (launchDesign == null) launchDesign = currentDesign
+        }
         val okSignAlertDialogState = rememberDialogState()
         ClipBoardDetectDialog()
         UpdateDialogHost(updateManager)
@@ -618,30 +671,32 @@ class MainActivityV2 : BaseComposeActivity() {
         }
         TiebaLiteLocalProvider {
             TranslucentThemeBackground {
-                val navController = rememberNavController()
-                val engine = TiebaNavHostDefaults.rememberNavHostEngine()
                 val navigator = TiebaNavHostDefaults.rememberBottomSheetNavigator()
+                val navController = rememberNavController(navigator)
+                val glassFade by dataStore.collectPreferenceAsState(booleanPreferencesKey(FlowDesign.Glass.fadePagesKey), false)
+                val pixelFade by dataStore.collectPreferenceAsState(booleanPreferencesKey(FlowDesign.Pixel.fadePagesKey), false)
+                val fadePages = if (LocalFlowDesign.current == FlowDesign.Glass) glassFade else pixelFade
+                val engine = TiebaNavHostDefaults.rememberNavHostEngine(fadePages)
                 val currentDestination by navController.currentDestinationAsState()
-
-                navController.navigatorProvider += navigator
 
                 // 预测性返回开关:关闭时以高优先级回调接管返回,直接执行导航弹栈
                 // (无手势预览),系统级 predictive back 预览由 manifest 的
                 // enableOnBackInvokedCallback + navigation 库在开关开启时生效
-                val predictiveBack by rememberPreferenceAsState(
+                val predictiveBack by dataStore.collectPreferenceAsState(
                     key = booleanPreferencesKey("predictive_back"),
                     defaultValue = true
                 )
                 if (!predictiveBack) {
                     val backDispatcher = LocalOnBackPressedDispatcherOwner.current
                     val backCallback = remember(navController) {
-                        object : OnBackPressedCallback(true) {
+                        object : OnBackPressedCallback(false) {
                             override fun handleOnBackPressed() {
                                 navController.navigateUp()
                             }
                         }
                     }
-                    DisposableEffect(backDispatcher) {
+                    SideEffect { backCallback.isEnabled = navController.previousBackStackEntry != null }
+                    DisposableEffect(backDispatcher, backCallback) {
                         backDispatcher?.onBackPressedDispatcher?.addCallback(
                             backDispatcher,
                             backCallback
@@ -654,17 +709,28 @@ class MainActivityV2 : BaseComposeActivity() {
                     LocalNavController provides navController,
                     LocalDestination provides currentDestination,
                 ) {
+                    val sheet = platformSheet()
                     ModalBottomSheetLayout(
                         bottomSheetNavigator = navigator,
-                        sheetShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
-                        sheetBackgroundColor = ExtendedTheme.colors.windowBackground,
-                        scrimColor = Color.Black.copy(alpha = 0.32f),
+                        sheetShape = sheet.shape,
+                        sheetElevation = 0.dp,
+                        sheetBackgroundColor = sheet.surface,
+                        scrimColor = sheet.scrim,
                     ) {
-                        DestinationsNavHost(
-                            navController = navController,
-                            navGraph = NavGraphs.root,
-                            engine = engine,
-                        )
+                        val origins = remember(navController) { ThreadOrigins() }
+                        CompositionLocalProvider(
+                            LocalPageFade provides fadePages,
+                            LocalThreadTransition provides (if (fadePages || currentDesign == FlowDesign.Glass) null else origins),
+                        ) {
+                            DestinationsNavHost(
+                                modifier = Modifier
+                                    .background(if (currentDesign == FlowDesign.Glass) Color.Black else Color.Transparent)
+                                    .navigationInput(navController),
+                                navController = navController,
+                                navGraph = NavGraphs.root,
+                                engine = engine,
+                            )
+                        }
                     }
                 }
 
@@ -674,7 +740,6 @@ class MainActivityV2 : BaseComposeActivity() {
             }
         }
 
-        AppSplashOverlay()
         SignInReminderDialog(lifecycle)
     }
 
@@ -732,35 +797,49 @@ class MainActivityV2 : BaseComposeActivity() {
 }
 
 private object TiebaNavHostDefaults {
-    // M3 Shared Axis X:短位移 + 淡化,固定时长,弃用全宽低刚度弹簧
-    private val SlideSpec = tween<IntOffset>(300, easing = FastOutSlowInEasing)
-    private val FadeInSpec = tween<Float>(240, delayMillis = 60, easing = LinearOutSlowInEasing)
-    private val FadeOutSpec = tween<Float>(120, easing = FastOutLinearInEasing)
-
+    // NavHost owns the transition state, including seeking and cancelling a system back gesture.
     @Composable
     @OptIn(ExperimentalMaterialApi::class, ExperimentalAnimationApi::class)
-    fun rememberNavHostEngine() = rememberAnimatedNavHostEngine(
-        navHostContentAlignment = Alignment.TopStart,
-        rootDefaultAnimations = RootNavGraphDefaultAnimations(
-            enterTransition = {
-                slideInHorizontally(SlideSpec) { it / 4 } + fadeIn(FadeInSpec)
-            },
-            exitTransition = {
-                slideOutHorizontally(SlideSpec) { -it / 6 } + fadeOut(FadeOutSpec)
-            },
-            popEnterTransition = {
-                slideInHorizontally(SlideSpec) { -it / 6 } + fadeIn(FadeInSpec)
-            },
-            popExitTransition = {
-                slideOutHorizontally(SlideSpec) { it / 4 } + fadeOut(FadeOutSpec)
-            },
-        ),
-    )
+    fun rememberNavHostEngine(fadePages: Boolean) = run {
+        val design = androidx.compose.runtime.rememberUpdatedState(LocalFlowDesign.current)
+        val fade = androidx.compose.runtime.rememberUpdatedState(fadePages)
+        val layout = androidx.compose.runtime.rememberUpdatedState(androidx.compose.ui.platform.LocalLayoutDirection.current)
+        fun motion(popping: Boolean, detail: String?, parent: String?): androidx.compose.animation.ContentTransform {
+            return com.huanchengfly.tieba.post.ui.theme.flow.navigationTransform(
+                glass = design.value == FlowDesign.Glass,
+                fade = fade.value,
+                rtl = layout.value == androidx.compose.ui.unit.LayoutDirection.Rtl,
+                popping = popping,
+                thread = detail == ThreadPageDestination.route,
+                root = parent == MainPageDestination.route,
+            )
+        }
+        rememberAnimatedNavHostEngine(
+            navHostContentAlignment = Alignment.TopStart,
+            rootDefaultAnimations = RootNavGraphDefaultAnimations(
+                enterTransition = { motion(false, targetState.destination.route, initialState.destination.route).targetContentEnter },
+                exitTransition = { motion(false, targetState.destination.route, initialState.destination.route).initialContentExit },
+                popEnterTransition = { motion(true, initialState.destination.route, targetState.destination.route).targetContentEnter },
+                popExitTransition = { motion(true, initialState.destination.route, targetState.destination.route).initialContentExit },
+            ),
+        )
+    }
 
     @OptIn(ExperimentalMaterialApi::class)
     @Composable
-    fun rememberBottomSheetNavigator(): BottomSheetNavigator = rememberBottomSheetNavigator(
-        animationSpec = spring(dampingRatio = 1f, stiffness = 500f),
-        skipHalfExpanded = true
-    )
+    fun rememberBottomSheetNavigator(): BottomSheetNavigator {
+        // Sheet anchors use dp. Font-only changes must retain the attached navigator.
+        val pixelsPerDp = LocalDensity.current.density
+        val sheetMotion = platformSheet().motion
+        return remember(pixelsPerDp) {
+            BottomSheetNavigator(
+                ModalBottomSheetState(
+                    initialValue = ModalBottomSheetValue.Hidden,
+                    density = Density(pixelsPerDp),
+                    animationSpec = sheetMotion,
+                    isSkipHalfExpanded = true,
+                )
+            )
+        }
+    }
 }

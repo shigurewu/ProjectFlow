@@ -16,23 +16,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.Color
+import com.huanchengfly.tieba.post.ui.theme.flow.*
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import com.huanchengfly.tieba.post.ui.widgets.compose.video.util.getDurationString
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import java.util.Objects
@@ -67,89 +64,59 @@ fun MediaControlGestures(
 fun GestureBox(modifier: Modifier = Modifier) {
     val controller = LocalVideoPlayerController.current
 
-    val coroutineScope = rememberCoroutineScope()
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
 
     Box(modifier = Modifier
         .fillMaxSize()
-        .pointerInput(controller) {
-            var wasPlaying = true
-            var totalOffset = Offset.Zero
-            var diffTime = -1f
-
-            var duration: Long = 0
-            var currentPosition: Long = 0
-
-            // When this job completes, it seeks to desired position.
-            // It gets cancelled if delay does not complete
-            var seekJob: Job? = null
-
-            fun resetState() {
-                totalOffset = Offset.Zero
-                controller.setDraggingProgress(null)
-            }
-
-            detectMediaPlayerGesture(
-                onDoubleTap = { doubleTapPosition ->
-                    when {
-                        doubleTapPosition.x < size.width * 0.4f -> {
-                            controller.quickSeekRewind()
-                        }
-
-                        doubleTapPosition.x > size.width * 0.6f -> {
-                            controller.quickSeekForward()
-                        }
-                    }
-                },
-                onTap = {
-                    controller.showControls()
-                },
-                onDragStart = { offset ->
-                    wasPlaying = controller.currentState { it.isPlaying }
-                    controller.pause()
-
-                    currentPosition = controller.currentState { it.currentPosition }
-                    duration = controller.currentState { it.duration }
-
-                    resetState()
-                },
-                onDragEnd = {
-                    if (wasPlaying) controller.play()
-                    resetState()
-                },
-                onDrag = { dragAmount: Float ->
-                    seekJob?.cancel()
-
-                    totalOffset += Offset(x = dragAmount, y = 0f)
-
-                    val diff = totalOffset.x
-
-                    diffTime = if (duration <= 60_000) {
-                        duration.toFloat() * diff / size.width.toFloat()
-                    } else {
-                        60_000.toFloat() * diff / size.width.toFloat()
-                    }
-
-                    var finalTime = currentPosition + diffTime
-                    if (finalTime < 0) {
-                        finalTime = 0f
-                    } else if (finalTime > duration) {
-                        finalTime = duration.toFloat()
-                    }
-                    diffTime = finalTime - currentPosition
-
-                    controller.setDraggingProgress(
-                        DraggingProgress(
-                            finalTime = finalTime,
-                            diffTime = diffTime
-                        )
-                    )
-
-                    seekJob = coroutineScope.launch {
-                        delay(200)
-                        controller.seekTo(finalTime.toLong())
-                    }
+        .pointerInput(controller, glass) {
+            var distance = 0f
+            var duration = 0L
+            var start = 0L
+            var target = 0L
+            fun finish(commit: Boolean) {
+                if (duration > 0L) {
+                    if (commit) controller.seekTo(target)
+                    controller.setDraggingProgress(null)
                 }
-            )
+                duration = 0L
+            }
+            try {
+                detectMediaPlayerGesture(
+                    onDoubleTap = { doubleTapPosition ->
+                        when {
+                            doubleTapPosition.x < size.width * 0.4f -> {
+                                controller.quickSeekRewind()
+                            }
+
+                            doubleTapPosition.x > size.width * 0.6f -> {
+                                controller.quickSeekForward()
+                            }
+                        }
+                    },
+                    onTap = {
+                        controller.showControls()
+                    },
+                    onDragStart = {
+                        duration = controller.currentState { it.duration }
+                        if (duration > 0L) {
+                            start = controller.currentState { it.currentPosition }.coerceIn(0L, duration)
+                            target = start
+                            distance = 0f
+                        }
+                    },
+                    onDragEnd = { finish(true) },
+                    onDragCancel = { finish(false) },
+                    onDrag = { delta ->
+                        if (duration > 0L) {
+                            distance += delta
+                            target = scrubTarget(start, duration, distance, size.width, glass)
+                            controller.setDraggingProgress(DraggingProgress(target.toFloat(), (target - start).toFloat()))
+                        }
+                    }
+                )
+            } finally {
+                finish(false)
+            }
         }
         .then(modifier)
     )
@@ -160,28 +127,15 @@ suspend fun PointerInputScope.detectMediaPlayerGesture(
     onDoubleTap: (Offset) -> Unit,
     onDragStart: (Offset) -> Unit,
     onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
     onDrag: (Float) -> Unit
 ) {
     coroutineScope {
-//        launch {
-//            detectVerticalDragGestures(
-//                onDragStart = {
-//                    Log.i("MediaControlGestures", "Vertical onDragStart $it")
-//                },
-//                onDragEnd = {
-//                    Log.i("MediaControlGestures", "Vertical onDragEnd")
-//                },
-//                onVerticalDrag = { change, dragAmount ->
-//                    Log.i("MediaControlGestures", "Vertical onVerticalDrag $change $dragAmount")
-//                    if (change.positionChange() != Offset.Zero) change.consume()
-//                },
-//            )
-//        }
-
         launch {
             detectHorizontalDragGestures(
                 onDragStart = onDragStart,
                 onDragEnd = onDragEnd,
+                onDragCancel = onDragCancel,
                 onHorizontalDrag = { change, dragAmount ->
                     onDrag(dragAmount)
                     if (change.positionChange() != Offset.Zero) change.consume()
@@ -250,18 +204,18 @@ fun Modifier.quickSeekAnimation(
 
 fun Modifier.draggingProgressOverlay(draggingProgress: DraggingProgress?) = composed {
     if (draggingProgress != null) {
+        val glass = LocalFlowDesign.current == FlowDesign.Glass
+        val palette = androidx.compose.material3.MaterialTheme.colorScheme
         Box(modifier = Modifier.fillMaxSize()) {
             Text(
                 draggingProgress.progressText,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-                style = TextStyle(
-                    shadow = Shadow(
-                        blurRadius = 8f,
-                        offset = Offset(2f, 2f)
-                    )
-                ),
+                color = if (glass) Color.White else palette.onPrimaryContainer,
+                style = if (glass) androidx.compose.material3.MaterialTheme.typography.titleMedium
+                    else androidx.compose.material3.MaterialTheme.typography.titleLarge,
                 modifier = Modifier.align(Alignment.Center)
+                    .background(if (glass) Color.Black.copy(alpha = 0.68f) else palette.primaryContainer,
+                        if (glass) FlowShapes.pill else FlowShapes.item)
+                    .padding(horizontal = FlowSpacing.gutter, vertical = FlowSpacing.medium)
             )
         }
     }

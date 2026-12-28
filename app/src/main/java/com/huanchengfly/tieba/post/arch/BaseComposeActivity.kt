@@ -19,6 +19,11 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import com.huanchengfly.tieba.post.collectPreferenceAsState
 import com.huanchengfly.tieba.post.dataStore
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.luminance
+import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
+import com.huanchengfly.tieba.post.ui.designsystem.theme.LaunchAppearance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -64,40 +69,76 @@ abstract class BaseComposeActivityWithData<DATA> : BaseComposeActivity() {
 }
 
 abstract class BaseComposeActivity : BaseActivity<Nothing>() {
+    final override val managesFontScaleInCompose: Boolean = true
     override val isNeedImmersionBar: Boolean = false
     override val isNeedFixBg: Boolean = false
     override val isNeedSetTheme: Boolean = false
+
+    protected open val fixedWindowColor: Color = Color.Unspecified
+    protected val launchAppearance by lazy { getSharedPreferences("launch_appearance", MODE_PRIVATE) }
+    protected val cachedGlass: Boolean get() = launchAppearance.getBoolean("glass", false)
+
+    private var resolvedStatusIcons: Boolean? = null
+    private var resolvedNavigationIcons: Boolean? = null
+    protected open val useDarkStatusBarIcons: Boolean
+        get() = resolvedStatusIcons ?: ThemeUtil.isStatusBarFontDark()
+    protected open val useDarkNavigationBarIcons: Boolean
+        get() = resolvedNavigationIcons ?: ThemeUtil.isNavigationBarFontDark()
+
+    private fun darkIcons(surface: Color, canvas: Color): Boolean {
+        val actual = if (surface.isSpecified) surface.compositeOver(canvas) else canvas
+        return preferDarkSystemIcons(actual.luminance())
+    }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         // 部分 ROM（如 MIUI/HyperOS）会在窗口焦点变化时重置状态栏外观，此处强制刷新
         if (hasFocus) {
-            WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars =
-                ThemeUtil.isStatusBarFontDark()
+            WindowInsetsControllerCompat(window, window.decorView).apply {
+                isAppearanceLightStatusBars = useDarkStatusBarIcons
+                isAppearanceLightNavigationBars = useDarkNavigationBarIcons
+            }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val initialColor = when {
+            fixedWindowColor.isSpecified -> fixedWindowColor.toArgb()
+            else -> getColor(LaunchAppearance.cached(launchAppearance).canvas)
+        }
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(initialColor))
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
-                TiebaLiteTheme {
+            TiebaLiteTheme {
                 val systemUIBarsTweaker = rememberSystemUIBarsTweaker()
+                val palette = ExtendedTheme.colors
+                val canvas = androidx.compose.material3.MaterialTheme.colorScheme.surface
+                val windowColor = when {
+                    fixedWindowColor.isSpecified -> fixedWindowColor
+                    palette.windowBackground.isSpecified -> palette.windowBackground
+                    else -> canvas
+                }
+                androidx.compose.runtime.DisposableEffect(windowColor) {
+                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(windowColor.toArgb()))
+                    onDispose { }
+                }
+                val statusIcons = darkIcons(palette.topBar, canvas)
+                val navigationIcons = darkIcons(palette.bottomBar, canvas)
                 SideEffect {
-                    val statusBarDarkIcons = ThemeUtil.isStatusBarFontDark()
-                    val navigationBarDarkIcons = ThemeUtil.isNavigationBarFontDark()
-
+                    resolvedStatusIcons = statusIcons
+                    resolvedNavigationIcons = navigationIcons
                     systemUIBarsTweaker.tweakStatusBarStyle(
                         SystemBarStyle(
                             color = Color.Transparent,
-                            darkIcons = statusBarDarkIcons
+                            darkIcons = useDarkStatusBarIcons
                         )
                     )
                     systemUIBarsTweaker.tweakNavigationBarStyle(
                         SystemBarStyle(
                             color = Color.Transparent,
-                            darkIcons = navigationBarDarkIcons
+                            darkIcons = useDarkNavigationBarIcons
                         )
                     )
                 }
@@ -110,7 +151,7 @@ abstract class BaseComposeActivity : BaseActivity<Nothing>() {
                     CompositionLocalProvider(
                         LocalWindowSizeClass provides calculateWindowSizeClass(activity = this)
                     ) {
-                        Content()
+                        com.huanchengfly.tieba.post.ui.widgets.compose.GlassMenuHost { Content() }
                     }
                 }
             }

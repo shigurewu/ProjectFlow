@@ -1,5 +1,11 @@
 package com.huanchengfly.tieba.post.ui.page.chat
 
+import androidx.compose.foundation.layout.height
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
 import android.os.SystemClock
 import androidx.compose.material.Icon
 import androidx.compose.material.icons.Icons
@@ -17,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -117,32 +124,23 @@ fun ChatListPage(folded: Boolean = false) {
 
     Column(Modifier.fillMaxSize()) {
         if (loggedIn && groups == null) {
-            Text(
+            ChatNotice(
                 text = if (!followFailed) "正在核对关注关系…"
                     else if (folded) "关注关系加载失败，点此重试"
                     else "关注关系加载失败，暂时显示全部消息，点此重试",
-                color = ExtendedTheme.colors.textSecondary, fontSize = 12.sp,
-                modifier = Modifier.fillMaxWidth().clickable { retry++ }.padding(16.dp),
+                busy = !followFailed,
+                retry = { retry++ },
             )
         }
         if (!folded && loggedIn) {
             val strangers = groups?.folded
-            Row(
-                Modifier.fillMaxWidth().clickable {
-                    navigator.navigate(ConversationsPageDestination(folded = true))
-                }.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column {
-                    Text("折叠消息", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ExtendedTheme.colors.text)
-                    Text(strangers?.let { "${it.size} 个陌生人会话" }
+            FoldedChatSessionItem(
+                preview = strangers?.let { "${it.size} 个陌生人会话" }
                         ?: if (followFailed) "关系未确认，点击重试" else "正在核对关注关系，点击查看",
-                        fontSize = 12.sp, color = ExtendedTheme.colors.textSecondary)
-                }
-                val hideDot by LocalContext.current.dataStore.collectPreferenceAsState(booleanPreferencesKey("hideNotificationDot"), false)
-                val unread = strangers?.sumOf { it.unreadCount } ?: 0
-                Text(if (unread > 0 && !hideDot) "$unread 条未读 ›" else "›", color = ExtendedTheme.colors.primary)
+                lastMsgTime = strangers?.maxOfOrNull { it.lastMsgTime } ?: 0L,
+                unreadCount = strangers?.sumOf { it.unreadCount } ?: 0,
+            ) {
+                navigator.navigate(ConversationsPageDestination(folded = true))
             }
         }
         if (visibleSessions.isEmpty()) {
@@ -161,7 +159,7 @@ fun ChatListPage(folded: Boolean = false) {
                     subtitle = if (folded && loggedIn) "未关注用户的消息会收在这里" else stringResource(
                         id = if (loggedIn) R.string.chat_empty_subtitle else R.string.chat_empty_login_subtitle
                     ),
-                    illustration = EmptyIllustration.Hide,
+                    illustration = EmptyIllustration.Messages,
                     modifier = Modifier.fillMaxWidth(),
                     actions = {
                         if (!loggedIn) {
@@ -177,6 +175,7 @@ fun ChatListPage(folded: Boolean = false) {
             }
         } else {
             LazyColumn(
+                flingBehavior = platformFling(),
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
@@ -230,65 +229,21 @@ private fun ChatSessionRow(
 ) {
     val hideDot by LocalContext.current.dataStore.collectPreferenceAsState(booleanPreferencesKey("hideNotificationDot"), false)
     val hapticFeedback = LocalHapticFeedback.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable {
-                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        avatar(Modifier.size(48.dp).clip(CircleShape).background(ExtendedTheme.colors.chip))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                    color = ExtendedTheme.colors.text,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = formatChatTime(lastMsgTime),
-                    fontSize = 12.sp,
-                    color = ExtendedTheme.colors.textSecondary,
-                )
-            }
-            EmoticonText(
-                text = preview,
-                memeStickerSize = false,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = ExtendedTheme.colors.textSecondary,
-            )
-        }
-        if (unreadCount > 0 && !hideDot) {
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(ExtendedTheme.colors.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (unreadCount > 99) "99+" else unreadCount.toString(),
-                    fontSize = 11.sp,
-                    color = ExtendedTheme.colors.onPrimary,
-                )
-            }
-        }
-    }
-}
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    MessageInboxRow(
+        title = title,
+        time = formatChatTime(lastMsgTime),
+        unread = unreadCount.takeIf { !hideDot && it > 0 }?.let { if (it > 99) "99+" else it.toString() },
+        avatar = avatar,
+        preview = {
+            EmoticonText(text = preview, memeStickerSize = false, fontSize = 14.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
+        },
+        onClick = {
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+    )}
 
 /** 会话时间显示：当日显示时分，跨日显示日期 */
 internal fun formatChatTime(timestampSeconds: Long): String {
@@ -313,5 +268,39 @@ internal fun rememberImSessions(): List<ImSession> {
     return key(uid) {
         val sessions by remember(uid) { DatabaseUtil.getImSessionFlow(uid) }.collectAsState(initial = emptyList())
         sessions
+    }
+}
+
+@Composable
+private fun GlassConversation(
+    title: String, preview: String, time: Long, unread: Int,
+    avatar: @Composable (Modifier) -> Unit, onClick: () -> Unit
+) {
+    val colors = ExtendedTheme.colors
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        avatar(Modifier.size(52.dp).clip(CircleShape).background(colors.chip))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                    Text(formatChatTime(time), fontSize = 13.sp, color = colors.textSecondary)
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
+                        Modifier.size(18.dp), tint = colors.textSecondary)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        EmoticonText(text = preview, memeStickerSize = false, fontSize = 15.sp,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.textSecondary)
+                    }
+                    if (unread > 0) Text(if (unread > 99) "99+" else unread.toString(),
+                        Modifier.background(colors.primary, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
+                        fontSize = 12.sp, color = colors.onPrimary)
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.divider))
+        }
     }
 }

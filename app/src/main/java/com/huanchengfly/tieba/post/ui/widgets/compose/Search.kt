@@ -1,5 +1,14 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose
 
+import com.huanchengfly.tieba.post.ui.designsystem.glass.GlassSearchSurface
+import com.huanchengfly.tieba.post.ui.theme.flow.GlassSymbols
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.unit.sp
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -9,14 +18,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
+import com.huanchengfly.tieba.post.ui.theme.flow.feedStyle
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.Icon
@@ -26,7 +36,6 @@ import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.PhotoSizeSelectActual
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,13 +60,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastForEach
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.SearchThreadBean
-import com.huanchengfly.tieba.post.arch.BaseComposeActivity
 import com.huanchengfly.tieba.post.ui.common.PbContentText
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
 import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.StringUtil.buildAnnotatedStringWithUser
@@ -65,7 +71,6 @@ import com.huanchengfly.tieba.post.utils.appPreferences
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
-import kotlin.math.min
 
 @Composable
 fun QuotePostCard(
@@ -85,25 +90,19 @@ fun QuotePostCard(
         )
     }
     Column(
-        modifier = modifier.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(FlowSpacing.medium)
     ) {
         HighlightText(
             text = quoteContentString,
-            style = MaterialTheme.typography.body2,
+            style = MaterialTheme.typography.body2.merge(feedStyle.summary),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             highlightKeywords = (keyword?.split(" ") ?: emptyList()).toImmutableList()
         )
         MainPostCard(
             mainPost = mainPost,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
-                .background(ExtendedTheme.colors.card)
-                .clickable {
-                    onMainPostClick(mainPost)
-                },
+            modifier = Modifier.quotedPost(instant = true) { onMainPostClick(mainPost) },
             medias = medias,
             keyword = keyword
         )
@@ -126,13 +125,13 @@ fun MainPostCard(
         )
     }
     Column(
-        modifier = modifier.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(FlowSpacing.small)
     ) {
         HighlightText(
             text = titleString,
-            style = MaterialTheme.typography.subtitle2,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.subtitle2.merge(feedStyle.title),
+            fontWeight = feedStyle.title.fontWeight,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             highlightKeywords = (keyword?.split(" ") ?: emptyList()).toImmutableList()
@@ -140,7 +139,7 @@ fun MainPostCard(
         if (mainPost.content.isNotBlank()) {
             PbContentText(
                 text = mainPost.content,
-                style = MaterialTheme.typography.body2,
+                style = MaterialTheme.typography.body2.merge(feedStyle.summary),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -170,7 +169,7 @@ fun SearchThreadList(
         header()
         itemsIndexed(data) { index, item ->
             if (index > 0) {
-                VerticalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                androidx.compose.foundation.layout.Spacer(Modifier.heightIn(min = feedCardListSpacing()))
             }
             SearchThreadItem(
                 item = item,
@@ -233,7 +232,9 @@ fun SearchThreadItem(
     hideForum: Boolean = false,
     searchKeyword: String? = null,
 ) {
+    val navigator = com.huanchengfly.tieba.post.ui.page.LocalNavigator.current
     Card(
+        discoverySurface = true,
         modifier = modifier,
         header = {
             SearchThreadUserHeader(
@@ -257,26 +258,14 @@ fun SearchThreadItem(
                         quotePostInfo = item.postInfo,
                         mainPost = item.mainPost,
                         onMainPostClick = onMainPostClick,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(ExtendedTheme.colors.floorCard)
-                            .clickable {
-                                onQuotePostClick(item.postInfo)
-                            },
+                        modifier = Modifier.fillMaxWidth().clickable { onQuotePostClick(item.postInfo) },
                         medias = item.media.toImmutableList(),
                         keyword = searchKeyword
                     )
                 } else {
                     MainPostCard(
                         mainPost = item.mainPost,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(ExtendedTheme.colors.floorCard)
-                            .clickable {
-                                onMainPostClick(item.mainPost)
-                            },
+                        modifier = Modifier.quotedPost(instant = true) { onMainPostClick(item.mainPost) },
                         medias = item.media.toImmutableList(),
                         keyword = searchKeyword
                     )
@@ -294,26 +283,19 @@ fun SearchThreadItem(
             }
         },
         action = {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                ThreadReplyBtn(
-                    replyNum = item.postNum,
-                    onClick = {},
-                    modifier = Modifier.weight(1f)
-                )
-
-                ThreadAgreeBtn(
-                    hasAgree = false,
-                    agreeNum = item.likeNum,
-                    onClick = {},
-                    modifier = Modifier.weight(1f)
-                )
-
-                ThreadShareBtn(
-                    shareNum = item.shareNum,
-                    onClick = {},
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            FeedActions(
+                threadId = item.tid, title = item.title,
+                shares = item.shareNum, replies = item.postNum, likes = item.likeNum,
+                liked = false,
+                onReply = {
+                    item.tid.toLongOrNull()?.let { id ->
+                        navigator.navigate(com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination(
+                            threadId = id, scrollToReply = true
+                        ))
+                    }
+                },
+                onLike = null,
+            )
         },
         onClick = { onClick(item) },
     )
@@ -324,69 +306,28 @@ fun SearchMedia(
     medias: ImmutableList<SearchThreadBean.MediaInfo>,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-
-    val pics = medias.filter { it.type == "pic" }
-//    val video = medias.filter { it.type == "flash" }
-
-    val picCount = remember(pics) {
-        pics.size
-    }
-    val hasPhoto = remember(picCount) { picCount > 0 }
-    val isSinglePhoto = remember(picCount) { picCount == 1 }
-    val hideMedia = context.appPreferences.hideMedia
-
-    val windowWidthSizeClass = BaseComposeActivity.LocalWindowSizeClass.current.widthSizeClass
-    val singleMediaFraction = remember(windowWidthSizeClass) {
-        if (windowWidthSizeClass == WindowWidthSizeClass.Compact)
-            1f
-        else 0.5f
-    }
-
-    if (hasPhoto && !hideMedia) {
-        val mediaWidthFraction = remember(isSinglePhoto, singleMediaFraction) {
-            if (isSinglePhoto) singleMediaFraction else 1f
+    if (LocalContext.current.appPreferences.hideMedia) return
+    val photos = remember(medias) {
+        medias.filter { it.type == "pic" }.mapNotNull { pic ->
+            val url = listOfNotNull(pic.bigPic, pic.waterPic, pic.smallPic, pic.src)
+                .firstOrNull { it.isNotBlank() } ?: return@mapNotNull null
+            pic to url
+        }.mapIndexed { index, (pic, url) ->
+            com.huanchengfly.tieba.post.models.PicItem(
+                picId = com.huanchengfly.tieba.post.utils.ImageUtil.getPicId(url),
+                picIndex = index + 1, url = url, originUrl = url,
+                showOriginBtn = false, originSize = 0,
+                width = pic.width.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                height = pic.height.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+            )
         }
-        val mediaAspectRatio = remember(isSinglePhoto) {
-            if (isSinglePhoto) 2f else 3f
-        }
-        val showMediaCount = remember(pics) { min(pics.size, 3) }
-        val hasMoreMedia = remember(pics) { pics.size > 3 }
-        val showMedias = remember(pics) { pics.subList(0, showMediaCount) }
-        Row(
-            modifier = modifier,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth(mediaWidthFraction)
-                        .aspectRatio(mediaAspectRatio)
-                        .clip(RoundedCornerShape(8.dp)),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    showMedias.fastForEach { pic ->
-                        NetworkImage(
-                            imageUri = pic.bigPic ?: pic.smallPic ?: pic.waterPic ?: "",
-                            contentDescription = null,
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .weight(1f),
-                            contentScale = ContentScale.Crop,
-                            enablePreview = true
-                        )
-                    }
-                }
-                if (hasMoreMedia) {
-                    Badge(
-                        icon = Icons.Rounded.PhotoSizeSelectActual,
-                        text = "${medias.size}",
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp)
-                    )
-                }
+    }
+    val first = photos.firstOrNull() ?: return
+    val ratio = if (first.height > 0) first.width.toFloat() / first.height else 0f
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        PostPhotoGrid(maxWidth, photos.size, ratio, { photos[it].url }) { index ->
+            remember(photos, index) {
+                com.huanchengfly.tieba.post.models.PhotoViewData(picItems = photos, index = index)
             }
         }
     }
@@ -402,12 +343,17 @@ fun SearchBox(
     prependIcon: @Composable () -> Unit = {},
     appendIcon: @Composable () -> Unit = {},
     focusRequester: FocusRequester = remember { FocusRequester() },
-    shape: Shape = RectangleShape,
-    color: Color = ExtendedTheme.colors.topBarSurface,
-    contentColor: Color = ExtendedTheme.colors.onTopBarSurface,
+    shape: Shape = CircleShape,
+    color: Color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
+    contentColor: Color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
     elevation: Dp = 0.dp,
     showClearWhenUnfocused: Boolean = false,
 ) {
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        GlassSearchField(keyword, onKeywordChange, onKeywordSubmit, modifier, placeholder,
+            prependIcon, appendIcon, focusRequester, showClearWhenUnfocused)
+        return
+    }
     val isKeywordNotEmpty = remember(keyword) { keyword.isNotEmpty() }
     var isFocused by remember { mutableStateOf(false) }
     Surface(
@@ -421,9 +367,9 @@ fun SearchBox(
         elevation = elevation
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier.padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             prependIcon()
             BaseTextField(
@@ -453,11 +399,11 @@ fun SearchBox(
             AnimatedVisibility(visible = isKeywordNotEmpty && (isFocused || showClearWhenUnfocused)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(100))
+                            .size(44.dp).clip(CircleShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = LocalIndication.current,
@@ -475,7 +421,7 @@ fun SearchBox(
             AnimatedVisibility(visible = isKeywordNotEmpty) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(100))
+                        .size(44.dp).clip(CircleShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = LocalIndication.current,
@@ -490,5 +436,82 @@ fun SearchBox(
                 }
             }
         }
+    }
+}
+@Composable
+private fun GlassSearchField(
+    query: String, change: (String) -> Unit, submit: (String) -> Unit,
+    modifier: Modifier, hint: @Composable () -> Unit, leading: @Composable () -> Unit,
+    trailing: @Composable () -> Unit, focus: FocusRequester, alwaysClear: Boolean
+) {
+    val palette = androidx.compose.material3.MaterialTheme.colorScheme
+    var focused by remember { mutableStateOf(false) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        ProvideContentColor(palette.onSurface) { leading() }
+        GlassSearchSurface(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            clearLabel = stringResource(R.string.button_clear),
+            showClear = query.isNotEmpty() && (focused || alwaysClear),
+            clear = { change("") }, trailing = trailing,
+        ) {
+            BaseTextField(
+                value = query, onValueChange = change, singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { submit(query) }),
+                placeholder = hint, textStyle = MaterialTheme.typography.body1.copy(
+                    color = palette.onSurface, fontSize = 17.sp),
+                modifier = Modifier.fillMaxWidth().fillMaxHeight()
+                    .focusRequester(focus).onFocusEvent { focused = it.isFocused }
+            )
+        }
+        AnimatedVisibility(query.isNotEmpty()) {
+            Box(Modifier.padding(start = 6.dp).size(44.dp).clip(CircleShape)
+                .background(palette.primary).clickable(role = Role.Button) { submit(query) },
+                contentAlignment = Alignment.Center) {
+                Icon(GlassSymbols.send(), stringResource(R.string.button_search),
+                    Modifier.size(22.dp), tint = palette.onPrimary)
+            }
+        }
+    }
+}
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun <T> GlassRecentQueries(
+    entries: List<T>, label: (T) -> String, expanded: Boolean, hasMore: Boolean,
+    select: (T) -> Unit, remove: (T) -> Unit, clear: () -> Unit, expand: () -> Unit
+) {
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.title_search_history), Modifier.weight(1f),
+                fontSize = 21.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
+            if (entries.isNotEmpty()) Text(stringResource(R.string.button_clear_all),
+                Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = clear).padding(10.dp),
+                fontSize = 15.sp, color = colors.primary)
+        }
+        if (entries.isEmpty()) Text(stringResource(R.string.tip_empty), color = colors.onSurfaceVariant)
+        if (entries.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(FlowGlassShapes.item)
+            .background(colors.surfaceContainer)) {
+            entries.forEachIndexed { index, entry ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                    .combinedClickable(onClick = { select(entry) }, onLongClick = { remove(entry) })
+                    .padding(start = FlowSpacing.postPadding, end = FlowSpacing.small),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(GlassSymbols.recent(), null, Modifier.size(21.dp), tint = colors.onSurfaceVariant)
+                    Text(label(entry), Modifier.weight(1f), fontSize = 16.sp, color = colors.onSurface,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { remove(entry) },
+                        contentAlignment = Alignment.Center) {
+                        Icon(GlassSymbols.close(), stringResource(R.string.title_delete), Modifier.size(18.dp),
+                            tint = colors.onSurfaceVariant)
+                    }
+                }
+                if (index != entries.lastIndex) Box(Modifier.padding(start = 45.dp).fillMaxWidth()
+                    .heightIn(min = 0.5.dp).background(colors.outlineVariant))
+            }
+        }
+        if (hasMore) Text(stringResource(if (expanded) R.string.button_expand_less_history else R.string.button_expand_more_history),
+            Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = expand).padding(vertical = 14.dp),
+            color = colors.primary, fontSize = 15.sp)
     }
 }

@@ -1,5 +1,9 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose
 
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -10,7 +14,6 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -64,7 +67,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 
 
@@ -163,7 +165,7 @@ fun TabRow(
             val tabRowWidth = constraints.maxWidth
             val tabMeasurables = subcompose(TabSlots.Tabs, tabs)
             val tabCount = tabMeasurables.size
-            val tabWidth = (tabRowWidth / tabCount)
+            val tabWidth = tabRowWidth / tabCount.coerceAtLeast(1)
             val tabPlaceables = tabMeasurables.map {
                 it.measure(constraints.copy(minWidth = tabWidth, maxWidth = tabWidth))
             }
@@ -187,7 +189,7 @@ fun TabRow(
                 subcompose(TabSlots.Indicator) {
                     indicator(tabPositions)
                 }.forEach {
-                    it.measure(Constraints.fixed(tabRowWidth, tabRowHeight)).placeRelative(0, 0)
+                    it.measure(Constraints.fixed(tabRowWidth, tabRowHeight)).placeRelative(0, 0, zIndex = -1f)
                 }
             }
         }
@@ -266,7 +268,7 @@ fun ScrollableTabRow(
             Modifier
                 .fillMaxWidth()
                 .wrapContentSize(align = Alignment.CenterStart)
-                .horizontalScroll(scrollState)
+                .horizontalScroll(scrollState, flingBehavior = platformFling())
                 .selectableGroup()
                 .clipToBounds()
         ) { constraints ->
@@ -312,7 +314,7 @@ fun ScrollableTabRow(
                 subcompose(TabSlots.Indicator) {
                     indicator(tabPositions)
                 }.forEach {
-                    it.measure(Constraints.fixed(layoutWidth, layoutHeight)).placeRelative(0, 0)
+                    it.measure(Constraints.fixed(layoutWidth, layoutHeight)).placeRelative(0, 0, zIndex = -1f)
                 }
 
                 scrollableTabData.onLaidOut(
@@ -399,29 +401,40 @@ fun PagerTabIndicator(
     tabPositions: List<TabPosition>,
 ) {
     if (tabPositions.isNotEmpty()) {
-        val tabWidth = 16.dp
-        val currentPage = minOf(tabPositions.lastIndex, pagerState.currentPage)
-        val currentTab = tabPositions[currentPage]
-        val prevTab = tabPositions.getOrNull(currentPage - 1)
-        val nextTab = tabPositions.getOrNull(currentPage + 1)
-        val fraction = pagerState.currentPageOffsetFraction
-        val currentTabLeft = currentTab.left + (currentTab.width / 2 - tabWidth / 2)
-        val indicatorOffset = if (fraction > 0 && nextTab != null) {
-            val nextTabLeft = nextTab.left + (nextTab.width / 2 - tabWidth / 2)
-            lerp(currentTabLeft, nextTabLeft, fraction)
-        } else if (fraction < 0 && prevTab != null) {
-            val prevTabLeft = prevTab.left + (prevTab.width / 2 - tabWidth / 2)
-            lerp(currentTabLeft, prevTabLeft, -fraction)
-        } else {
-            currentTabLeft
+        if (LocalFlowDesign.current == FlowDesign.Glass) {
+            val index = pagerState.currentPage.coerceIn(tabPositions.indices)
+            val offset = pagerState.currentPageOffsetFraction
+            val current = tabPositions[index]
+            val next = tabPositions.getOrNull(index + if (offset > 0) 1 else -1) ?: current
+            val distance = kotlin.math.abs(offset)
+            val left = lerp(current.left, next.left, distance)
+            val width = lerp(current.width, next.width, distance)
+            val colors = androidx.compose.material3.MaterialTheme.colorScheme
+            val start = tabPositions.first().left
+            val end = tabPositions.last().let { it.left + it.width }
+            Box(Modifier.fillMaxWidth().wrapContentSize(Alignment.CenterStart)) {
+                Box(Modifier.offset(x = start).width(end - start).height(38.dp)
+                    .background(colors.surfaceContainerHighest, RoundedCornerShape(50)))
+                Box(Modifier.offset(x = left, y = 3.dp).width(width).padding(horizontal = 3.dp)
+                    .height(32.dp).background(colors.surface, RoundedCornerShape(50)))
+            }
+            return
         }
-        val animatedIndicatorOffset by animateDpAsState(targetValue = indicatorOffset)
+        // Pager offsets already include the settling animation. Track the finger directly.
+        val index = pagerState.currentPage.coerceIn(tabPositions.indices)
+        val fraction = pagerState.currentPageOffsetFraction
+        val current = tabPositions[index]
+        val next = tabPositions.getOrNull(index + if (fraction > 0) 1 else -1) ?: current
+        val center = lerp(current.left + current.width / 2, next.left + next.width / 2,
+            kotlin.math.abs(fraction))
+        val stretch = 1f - kotlin.math.abs(1f - 2f * kotlin.math.abs(fraction))
+        val tabWidth = lerp(16.dp, 28.dp, stretch)
         Box(
             Modifier
                 .fillMaxWidth()
                 .wrapContentSize(Alignment.BottomStart)
-                .offset(x = animatedIndicatorOffset, y = (-8).dp)
-                .width(16.dp)
+                .offset(x = center - tabWidth / 2, y = (-8).dp)
+                .width(tabWidth)
                 .height(3.dp)
                 .clip(RoundedCornerShape(100))
                 .background(color = LocalContentColor.current)
@@ -436,7 +449,7 @@ fun TabIndicator(
 ) {
     if (tabPositions.isNotEmpty()) {
         val tabIndicatorWidth = 16.dp
-        val currentTab = tabPositions[selectedTabIndex]
+        val currentTab = tabPositions[selectedTabIndex.coerceIn(tabPositions.indices)]
         val currentTabLeft = currentTab.left + (currentTab.width / 2 - tabIndicatorWidth / 2)
         val animatedIndicatorOffset by animateDpAsState(targetValue = currentTabLeft)
         Box(
@@ -465,15 +478,6 @@ fun TabClickMenu(
     unselectedContentColor: Color = selectedContentColor.copy(alpha = ContentAlpha.medium),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    LaunchedEffect(Unit) {
-        launch {
-            interactionSource.interactions
-                .filterIsInstance<PressInteraction.Press>()
-                .collect {
-                    menuState.offset = it.pressPosition
-                }
-        }
-    }
     ClickMenu(
         menuContent = menuContent,
         menuState = menuState

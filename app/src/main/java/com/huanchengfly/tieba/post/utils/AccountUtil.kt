@@ -20,7 +20,10 @@ import com.huanchengfly.tieba.post.models.database.Account
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -83,23 +86,18 @@ object AccountUtil {
         val loginUser = runCatching {
             context.getSharedPreferences("accountData", Context.MODE_PRIVATE).getInt("now", -1)
         }.getOrDefault(-1)
-        if (loginUser == -1) {
-            // 未登录冷启动：账号列表后台补齐（切换账号菜单仅登录态可达）
-            mutableCurrentAccountState.value = null
-            CoroutineScope(Dispatchers.IO).launch {
-                mutableAllAccountsState.value = DatabaseUtil.getAllAccounts()
+        sessionScope.launch {
+            try {
+                val all = DatabaseUtil.getAllAccounts()
+                mutableCurrentAccountState.value = all.firstOrNull { it.id == loginUser }
+                mutableAllAccountsState.value = all
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.e(TAG, "Account initialization failed", error)
+            } finally {
                 accountsLoaded.value = true
             }
-            return
-        }
-        // 登录态冷启动：主线程不再阻塞等 Room，读账号与账号列表都在 IO 完成，
-        // UI 侧依赖账号的就绪信号需等待 accountsLoaded
-        CoroutineScope(Dispatchers.IO).launch {
-            val account = runCatching { DatabaseUtil.getAccountById(loginUser) }.getOrNull()
-            val all = DatabaseUtil.getAllAccounts()
-            mutableCurrentAccountState.value = account
-            mutableAllAccountsState.value = all
-            accountsLoaded.value = true
         }
     }
 
@@ -113,16 +111,36 @@ object AccountUtil {
         return currentAccount?.getter()
     }
 
-    fun newAccount(uid: String, account: Account, callback: (Long) -> Unit) {
-        GlobalScope.launch(Dispatchers.IO) {
-            val newId = DatabaseUtil.upsertAccountByUid(account)
-            mutableAllAccountsState.value = DatabaseUtil.getAllAccounts()
-            callback(newId)
+    // Menu disposal must not interrupt a session change.
+    private val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val sessionLock = Mutex()
+
+    private fun changeSession(
+        context: Context,
+        onFailure: (() -> Unit)? = null,
+        action: suspend (Context) -> Unit
+    ) {
+        val app = context.applicationContext
+        sessionScope.launch {
+            try {
+                awaitAccountsLoaded()
+                sessionLock.withLock { action(app) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.e(TAG, "Account operation failed", error)
+                if (onFailure != null) onFailure()
+                else Toast.makeText(app, R.string.text_database_failed_default, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
-    private fun getAccountInfo(accountId: Int): Account {
-        return runBlocking(Dispatchers.IO) { DatabaseUtil.getAccountById(accountId) } ?: Account()
+    fun login(context: Context, account: Account, callback: (Boolean) -> Unit) {
+        changeSession(context, { callback(false) }) { app ->
+            val id = DatabaseUtil.upsertAccountByUid(account)
+            activate(app, id.toInt())
+            callback(true)
+        }
     }
 
     @JvmStatic
@@ -141,15 +159,24 @@ object AccountUtil {
     }
 
     @JvmStatic
-    fun switchAccount(context: Context, id: Int): Boolean {
-        context.sendBroadcast(Intent().setAction(ACTION_SWITCH_ACCOUNT))
-        val account = runCatching { getAccountInfo(id) }.getOrNull() ?: return false
-        mutableCurrentAccountState.value = account
-        GlobalScope.launch {
-            emitGlobalEvent(GlobalEvent.AccountSwitched)
-        }
-        return context.getSharedPreferences("accountData", Context.MODE_PRIVATE).edit()
-            .putInt("now", id).commit()
+    fun switchAccount(context: Context, id: Int) {
+        changeSession(context) { app -> activate(app, id) }
+    }
+
+    private suspend fun activate(app: Context, id: Int) {
+        val accounts = DatabaseUtil.getAllAccounts()
+        val selected = checkNotNull(accounts.firstOrNull { it.id == id })
+        publishSession(app, accounts, selected)
+    }
+
+    private fun publishSession(app: Context, accounts: List<Account>, selected: Account?) {
+        val editor = app.getSharedPreferences("accountData", Context.MODE_PRIVATE).edit()
+        if (selected == null) editor.remove("now") else editor.putInt("now", selected.id)
+        editor.apply()
+        mutableAllAccountsState.value = accounts
+        mutableCurrentAccountState.value = selected
+        if (selected != null) app.sendBroadcast(Intent().setAction(ACTION_SWITCH_ACCOUNT))
+        sessionScope.emitGlobalEvent(GlobalEvent.AccountSwitched)
     }
 
     private fun updateAccount(
@@ -167,6 +194,15 @@ object AccountUtil {
 
     fun fetchAccountFlow(account: Account = getLoginInfo()!!): Flow<Account> {
         return fetchAccountFlow(account.bduss, account.sToken, account.cookie)
+            .onEach { refreshed ->
+                sessionLock.withLock {
+                    // A late refresh must never insert a signed-out account.
+                    if (refreshed.uid == account.uid && refreshed.id == account.id) {
+                        DatabaseUtil.updateAccount(refreshed)
+                        mutableAllAccountsState.value = DatabaseUtil.getAllAccounts()
+                    }
+                }
+            }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -178,7 +214,7 @@ object AccountUtil {
         return TiebaApi.getInstance()
             .loginFlow(bduss, sToken)
             .zip(TiebaApi.getInstance().initNickNameFlow(bduss, sToken)) { loginBean, _ ->
-                getAccountInfoByUid(loginBean.user.id)?.apply {
+                DatabaseUtil.getAccountByUid(loginBean.user.id)?.apply {
                     this.bduss = bduss
                     this.sToken = sToken
                     this.cookie = cookie ?: getBdussCookie(bduss)
@@ -210,10 +246,7 @@ object AccountUtil {
                         emit(account)
                     }
             }
-            .onEach { account ->
-                DatabaseUtil.upsertAccountByUid(account)
-                mutableAllAccountsState.value = DatabaseUtil.getAllAccounts()
-            }
+
             .flowOn(Dispatchers.IO)
     }
 
@@ -246,23 +279,18 @@ object AccountUtil {
     }
 
     fun exit(context: Context) {
-        var accounts = allAccounts
-        var account = getLoginInfo() ?: return
-        runBlocking(Dispatchers.IO) { DatabaseUtil.deleteAccount(account) }
-        CookieManager.getInstance().removeAllCookies(null)
-        if (accounts.size > 1) {
-            accounts = allAccounts
-            account = accounts[0]
-            switchAccount(context, account.id)
-            Toast.makeText(context, "退出登录成功，已切换至账号 " + account.nameShow, Toast.LENGTH_SHORT).show()
-            return
+        val leaving = getLoginInfo() ?: return
+        changeSession(context) { app ->
+            // Ignore a queued second tap after the first logout switched accounts.
+            if (currentAccount?.id != leaving.id) return@changeSession
+            val remaining = DatabaseUtil.deleteAccountAndListRemaining(leaving)
+            val next = remaining.firstOrNull()
+            publishSession(app, remaining, next)
+            CookieManager.getInstance().removeAllCookies(null)
+            val message = if (next == null) app.getString(R.string.toast_exit_account_success)
+                else "退出登录成功，已切换至账号 " + (next.nameShow ?: next.name)
+            Toast.makeText(app, message, Toast.LENGTH_SHORT).show()
         }
-        mutableCurrentAccountState.value = null
-        context.getSharedPreferences("accountData", Context.MODE_PRIVATE).edit().clear().commit()
-        GlobalScope.launch {
-            emitGlobalEvent(GlobalEvent.AccountSwitched)
-        }
-        Toast.makeText(context, R.string.toast_exit_account_success, Toast.LENGTH_SHORT).show()
     }
 
     fun getSToken(): String? {

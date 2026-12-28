@@ -1,4 +1,19 @@
-﻿package com.huanchengfly.tieba.post.ui.page.reply
+package com.huanchengfly.tieba.post.ui.page.reply
+
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowSegmentedPill
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowSegment
+import androidx.compose.ui.graphics.graphicsLayer
+
+import com.huanchengfly.tieba.post.ui.widgets.compose.platformSheet
+
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.heightIn
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
 import com.huanchengfly.tieba.post.utils.replyDraftKey
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import androidx.compose.ui.draw.clip
@@ -22,7 +37,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,22 +61,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Badge
 import androidx.compose.material.BadgedBox
-import androidx.compose.material.Checkbox
-import androidx.compose.material.CircularProgressIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformChoice
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformLoading
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.LocalTextStyle
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Surface
-import androidx.compose.material.Tab
-import androidx.compose.material.Switch
+import com.huanchengfly.tieba.post.ui.widgets.compose.Switch
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.InsertPhoto
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.SentimentSatisfied
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -133,8 +154,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.DialogNegativeButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogPositiveButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyBackHandler
-import com.huanchengfly.tieba.post.ui.widgets.compose.PagerTabIndicator
-import com.huanchengfly.tieba.post.ui.widgets.compose.TabRow
 import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.edittext.widget.UndoableEditText
@@ -185,8 +204,8 @@ fun ReplyDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
-            color = ExtendedTheme.colors.windowBackground,
+            shape = platformSheet().shape,
+            color = platformSheet().surface,
             elevation = 0.dp,
         ) {
             ReplyPageContent(
@@ -379,11 +398,13 @@ internal fun ReplyPageContent(
     var startClosingAnimation by remember { mutableStateOf(false) }
 
     fun showKeyboard() {
-        editTextView?.post {
-            editTextView?.requestFocus()
-            showKeyboard(context, editTextView!!)
+        val editor = editTextView ?: return
+        editor.post {
+            if (editTextView === editor && editor.isAttachedToWindow && editor.isShown) {
+                editor.requestFocus()
+                showKeyboard(context, editor)
+            }
         }
-        keyboardController?.show()
     }
 
     fun hideKeyboard() {
@@ -409,12 +430,6 @@ internal fun ReplyPageContent(
     }
 
 
-    MyBackHandler(
-        enabled = curKeyboardType != NONE,
-        currentScreen = ReplyPageDestination.takeUnless { isDialog }
-    ) {
-        switchToPanel(NONE)
-    }
 
     val density = LocalDensity.current
     val imeInset = WindowInsets.ime
@@ -434,6 +449,13 @@ internal fun ReplyPageContent(
             .distinctUntilChanged()
             .collect { value = it }
     }
+    MyBackHandler(
+        enabled = curKeyboardType != NONE && imeCurrentHeight == 0,
+        currentScreen = ReplyPageDestination.takeUnless { isDialog }
+    ) {
+        switchToPanel(NONE)
+    }
+
     val imeAnimationEnd by remember { derivedStateOf { imeCurrentHeight == imeAnimationTargetHeight } }
     val imeVisibleHeightPx by produceState(
         initialValue = remember { context.appPreferences.imeHeight },
@@ -478,19 +500,49 @@ internal fun ReplyPageContent(
 
     val canSend by remember { derivedStateOf { !isTextEmpty || selectedImageList.isNotEmpty() } }
 
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val submit: () -> Unit = {
+        val replyContent = if (subPostId == null || subPostId == 0L) {
+            getText()
+        } else {
+            "回复 #(reply, ${replyUserPortrait}, ${replyUserName}) :${getText()}"
+        }
+        if (selectedImageList.isEmpty()) {
+            viewModel.send(
+                ReplyUiIntent.Send(
+                    content = replyContent,
+                    forumId = forumId,
+                    forumName = forumName,
+                    threadId = threadId,
+                    tbs = curTbs,
+                    title = threadTitle.takeIf { isTopicThread },
+                    postId = postId,
+                    subPostId = subPostId,
+                    replyUserId = replyUserId,
+                    isHide = if (isHidePrivate) 1 else 0
+                )
+            )
+        } else {
+            waitUploadSuccessToSend = true
+            viewModel.send(
+                ReplyUiIntent.UploadImages(
+                    forumName,
+                    selectedImageList,
+                    isOriginImage
+                )
+            )
+        }
+    }
+
+    var didAutoShowKeyboard by remember { mutableStateOf(false) }
     val textFieldScrollState = rememberScrollState()
 
-    val parentModifier = if (curKeyboardType == NONE && !closingPanel) {
-        Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .consumeWindowInsets(WindowInsets.ime)
-    } else {
-        Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .consumeWindowInsets(WindowInsets.ime)
-    }
+    val composerColors = androidx.compose.material3.MaterialTheme.colorScheme
+    val editorShape = if (glass) com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes.group else FlowShapes.item
+    val editorSurface = if (glass) composerColors.surfaceContainerLow else composerColors.surfaceContainerHighest
+    val parentModifier = Modifier.fillMaxWidth()
+        .background(if (glass) composerColors.surface else composerColors.surfaceContainer)
+        .navigationBarsPadding().imePadding()
 
     Column(
         modifier = parentModifier
@@ -500,27 +552,36 @@ internal fun ReplyPageContent(
 //                }
 //            }
             .onVisibilityChanged { visibility ->
-                if (imeAnimationEnd && (visibility && imeAnimationTargetHeight == 0)) {
+                if (!didAutoShowKeyboard && editTextView != null && curKeyboardType == NONE && visibility) {
+                    didAutoShowKeyboard = true
                     showKeyboard()
                 }
                 if (imeAnimationEnd && (!visibility && imeAnimationTargetHeight > 10)) {
                     hideKeyboard()
                 }
             }
-            .padding(bottom = with(density) {
-                imeAnimationTargetHeight.toDp()
-            }),
+,
         verticalArrangement = Arrangement.Bottom
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+        if (glass) {
+            GlassComposeHeader(topTitle, isReplying, canSend, onBack, submit)
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack, enabled = !isReplying) {
+                    Icon(Icons.Rounded.Close, stringResource(R.string.btn_close), tint = composerColors.onSurfaceVariant)
+                }
+                Text(topTitle, Modifier.weight(1f), style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                    color = composerColors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (textLength > 0 || isTopicThread) Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            Text(
-                text = "$topTitle",
-                modifier = Modifier.weight(1f),
-                fontWeight = FontWeight.Bold
-            )
             if (textLength > 0) {
                 Text(
                     text = stringResource(R.string.button_clear_draft),
@@ -552,7 +613,6 @@ internal fun ReplyPageContent(
                 color = ExtendedTheme.colors.textSecondary
             )
         }
-        VerticalDivider(modifier = Modifier.padding(horizontal = 16.dp))
         if (isTopicThread) {
             BaseTextField(
                 value = threadTitle,
@@ -561,9 +621,9 @@ internal fun ReplyPageContent(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 singleLine = true,
-                textStyle = MaterialTheme.typography.subtitle1.copy(
+                textStyle = androidx.compose.material3.MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
+                    fontSize = 20.sp,
                 ),
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
@@ -571,7 +631,7 @@ internal fun ReplyPageContent(
                 placeholder = {
                     Text(
                         text = stringResource(id = R.string.hint_thread_title),
-                        style = MaterialTheme.typography.subtitle1.copy(fontSize = 15.sp),
+                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
                         color = ExtendedTheme.colors.textSecondary,
                     )
                 },
@@ -587,9 +647,12 @@ internal fun ReplyPageContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
+                    .padding(horizontal = 16.dp, vertical = 5.dp)
+                    .clip(editorShape)
+                    .background(editorSurface)
+                    .padding(horizontal = 13.dp, vertical = 9.dp)
                     .requiredHeightIn(min = minResult, max = maxResult)
-                    .verticalScroll(textFieldScrollState)
+                    .verticalScroll(textFieldScrollState, flingBehavior = platformFling())
             ) {
                 val editorTextColor = ExtendedTheme.colors.text.toArgb()
                 val editorHintColor = ExtendedTheme.colors.textSecondary.toArgb()
@@ -657,45 +720,16 @@ internal fun ReplyPageContent(
 //            )
         }
         Row(
-            modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            IconButton(
-                onClick = { switchToPanel(EMOJI) },
-                modifier = Modifier.size(24.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.EmojiEmotions,
-                    contentDescription = stringResource(id = R.string.insert_emotions),
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-            IconButton(
-                onClick = { switchToPanel(IMAGE) },
-                modifier = Modifier.size(24.dp)
-            ) {
-                BadgedBox(
-                    badge = {
-                        if (selectedImageList.isNotEmpty()) {
-                            Badge(
-                                backgroundColor = ExtendedTheme.colors.accent,
-                                contentColor = ExtendedTheme.colors.background,
-                            ) {
-                                Text(
-                                    text = "${selectedImageList.size}",
-                                    style = MaterialTheme.typography.caption
-                                )
-                            }
-                        }
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.InsertPhoto,
-                        contentDescription = stringResource(id = R.string.insert_photo),
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
+            ComposerTool(
+                glass, curKeyboardType == EMOJI, !isReplying, true, 0
+            ) { switchToPanel(EMOJI) }
+            ComposerTool(
+                glass, curKeyboardType == IMAGE, !isReplying, false, selectedImageList.size
+            ) { switchToPanel(IMAGE) }
 //            IconButton(
 //                onClick = { switchToPanel(VOICE) },
 //                modifier = Modifier.size(24.dp)
@@ -707,54 +741,19 @@ internal fun ReplyPageContent(
 //                )
 //            }
             Spacer(modifier = Modifier.weight(1f))
-            if (isReplying) {
-                CircularProgressIndicator(
+            if (!glass && isReplying) {
+                PlatformLoading(
                     modifier = Modifier.size(24.dp),
                     strokeWidth = 2.dp,
                     color = ExtendedTheme.colors.primary
                 )
-            } else {
-                IconButton(
-                    onClick = {
-                        val replyContent = if (subPostId == null || subPostId == 0L) {
-                            getText()
-                        } else {
-                            "回复 #(reply, ${replyUserPortrait}, ${replyUserName}) :${getText()}"
-                        }
-                        if (selectedImageList.isEmpty()) {
-                            viewModel.send(
-                                ReplyUiIntent.Send(
-                                    content = replyContent,
-                                    forumId = forumId,
-                                    forumName = forumName,
-                                    threadId = threadId,
-                                    tbs = curTbs,
-                                    title = threadTitle.takeIf { isTopicThread },
-                                    postId = postId,
-                                    subPostId = subPostId,
-                                    replyUserId = replyUserId,
-                                    isHide = if (isHidePrivate) 1 else 0
-                                )
-                            )
-                        } else {
-                            waitUploadSuccessToSend = true
-                            viewModel.send(
-                                ReplyUiIntent.UploadImages(
-                                    forumName,
-                                    selectedImageList,
-                                    isOriginImage
-                                )
-                            )
-                        }
-                    },
+            } else if (!glass) {
+                androidx.compose.material3.Button(
+                    onClick = submit,
                     enabled = canSend,
-                    modifier = Modifier.size(24.dp)
+                    shape = com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.pill
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Send,
-                        contentDescription = stringResource(id = R.string.send_reply),
-                        modifier = Modifier.size(24.dp)
-                    )
+                    Text(stringResource(R.string.send_reply))
                 }
             }
         }
@@ -942,68 +941,24 @@ private fun EmoticonPanel(
             ClassicEmoticonGrid(onEmoticonClick = onEmoticonClick)
         } else {
             val coroutineScope = rememberCoroutineScope()
+            val pagerMotion = com.huanchengfly.tieba.post.ui.theme.flow.rememberFlowPagerMotion()
             val pagerState = rememberPagerState { 3 }
-            TabRow(
-                selectedTabIndex = pagerState.currentPage,
-                indicator = { tabPositions ->
-                    PagerTabIndicator(pagerState = pagerState, tabPositions = tabPositions)
-                },
-                divider = {},
-                backgroundColor = Color.Transparent,
-                contentColor = ExtendedTheme.colors.primary,
-            ) {
-                Tab(
-                    selected = pagerState.currentPage == 0,
-                    onClick = { coroutineScope.launch { pagerState.animateScrollToPage(0) } },
-                    selectedContentColor = ExtendedTheme.colors.primary,
-                    unselectedContentColor = ExtendedTheme.colors.textSecondary,
-                ) {
-                    Box(
-                        modifier = Modifier.height(48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(id = R.string.title_meme_classic),
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-                Tab(
-                    selected = pagerState.currentPage == 1,
-                    onClick = { coroutineScope.launch { pagerState.animateScrollToPage(1) } },
-                    selectedContentColor = ExtendedTheme.colors.primary,
-                    unselectedContentColor = ExtendedTheme.colors.textSecondary,
-                ) {
-                    Box(
-                        modifier = Modifier.height(48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(id = R.string.title_meme_collect),
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-                Tab(
-                    selected = pagerState.currentPage == 2,
-                    onClick = { coroutineScope.launch { pagerState.animateScrollToPage(2) } },
-                    selectedContentColor = ExtendedTheme.colors.primary,
-                    unselectedContentColor = ExtendedTheme.colors.textSecondary,
-                ) {
-                    Box(
-                        modifier = Modifier.height(48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(id = R.string.title_meme_diy),
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-            }
+            FlowSegmentedPill(
+                segments = listOf(
+                    FlowSegment(stringResource(R.string.title_meme_classic)),
+                    FlowSegment(stringResource(R.string.title_meme_collect)),
+                    FlowSegment(stringResource(R.string.title_meme_diy)),
+                ),
+                selectedIndex = pagerState.currentPage,
+                onSelect = { index -> coroutineScope.launch { pagerMotion.select(pagerState, index) } },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = FlowSpacing.gutter),
+                verticalInset = FlowSpacing.small,
+                pagerPosition = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+            )
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.weight(1f),
+                flingBehavior = com.huanchengfly.tieba.post.ui.theme.flow.platformPagerFling(pagerState),
+                modifier = Modifier.weight(1f).graphicsLayer { alpha = pagerMotion.alpha },
                 key = { it },
             ) { page ->
                 when (page) {
@@ -1028,8 +983,10 @@ internal fun ClassicEmoticonGrid(
             .filter { it.name.isNotEmpty() }
     }
     val hapticFeedback = LocalHapticFeedback.current
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(48.dp),
+        flingBehavior = platformFling(),
+        columns = GridCells.Adaptive(FlowSpacing.touch),
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 16.dp)
@@ -1048,13 +1005,13 @@ internal fun ClassicEmoticonGrid(
                 ),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .size(48.dp)
-                    .padding(8.dp)
+                    .size(FlowSpacing.touch)
+                    .clip(if (glass) FlowGlassShapes.control else CircleShape)
                     .clickable {
                         // 与全站触感口径一致：插入表情轻震一下
                         hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onEmoticonClick(emoticon)
-                    },
+                    }.padding(FlowSpacing.medium),
             )
         }
     }
@@ -1090,6 +1047,7 @@ private fun MemeEmoticonGrid(
 
         Box(modifier = Modifier.fillMaxSize()) {
             LazyVerticalGrid(
+                flingBehavior = platformFling(),
                 columns = GridCells.Adaptive(48.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1160,7 +1118,7 @@ private fun MemePreviewPopup(
         onDismissRequest = onDismiss,
     ) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.panel,
             color = ExtendedTheme.colors.windowBackground,
             elevation = 8.dp,
         ) {
@@ -1207,7 +1165,10 @@ private fun ImagePanel(
     onIsOriginImageChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val id = remember { UUID.randomUUID().toString() }
+    val id = androidx.compose.runtime.saveable.rememberSaveable { UUID.randomUUID().toString() }
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val shape = if (glass) FlowGlassShapes.control else FlowShapes.item
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
     val coroutineScope = rememberCoroutineScope()
     onGlobalEvent<GlobalEvent.SelectedImages>(
         coroutineScope,
@@ -1221,6 +1182,7 @@ private fun ImagePanel(
         verticalArrangement = Arrangement.Top
     ) {
         LazyRow(
+            flingBehavior = platformFling(),
             modifier = Modifier
                 .fillMaxHeight(0.5f),
             verticalAlignment = Alignment.CenterVertically,
@@ -1230,7 +1192,7 @@ private fun ImagePanel(
 //                Spacer(modifier = Modifier.width(16.dp))
 //            }
             itemsIndexed(selectedImages) { index, imageUri ->
-                Box {
+                Box(Modifier.clip(shape)) {
                     AsyncImage(
                         imageUri = imageUri,
                         contentDescription = stringResource(id = R.string.desc_image),
@@ -1245,23 +1207,26 @@ private fun ImagePanel(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(id = R.string.desc_remove_image)
+                            contentDescription = stringResource(id = R.string.desc_remove_image),
+                            tint = Color.White,
+                            modifier = Modifier.size(FlowSpacing.navHeight).background(Color.Black.copy(alpha = .68f), CircleShape).padding(FlowSpacing.small)
                         )
                     }
                 }
             }
-            if (selectedImages.size < 9) {
+            if (selectedImages.size < ReplyImageLimit) {
                 item {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
                             .aspectRatio(1f)
-                            .background(ExtendedTheme.colors.chip)
+                            .clip(shape)
+                            .background(if (glass) colors.surfaceContainerHighest else colors.primaryContainer)
                             .clickable {
                                 coroutineScope.emitGlobalEvent(
                                     GlobalEvent.StartSelectImages(
                                         id,
-                                        9 - selectedImages.size,
+                                        ReplyImageLimit - selectedImages.size,
                                         PickMediasRequest.ImageOnly
                                     )
                                 )
@@ -1271,26 +1236,85 @@ private fun ImagePanel(
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = stringResource(id = R.string.desc_add_image),
-                            modifier = Modifier.size(48.dp)
+                            tint = if (glass) colors.primary else colors.onPrimaryContainer,
+                            modifier = Modifier.size(if (glass) FlowSpacing.navHeight else FlowSpacing.control)
                         )
                     }
                 }
             }
         }
-        Row(
-            modifier = Modifier
-                .padding(vertical = 16.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {
-                    onIsOriginImageChange(!isOriginImage)
-                },
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Checkbox(checked = isOriginImage, onCheckedChange = onIsOriginImageChange)
-            Text(text = stringResource(id = R.string.origin_image))
+        PlatformChoice(stringResource(R.string.origin_image), isOriginImage, onIsOriginImageChange)
+    }
+}
+
+@Composable
+private fun GlassComposeHeader(
+    title: String, busy: Boolean, canSend: Boolean, close: () -> Unit, submit: () -> Unit
+) {
+    val palette = ExtendedTheme.colors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = close, enabled = !busy) {
+            Icon(Icons.Rounded.Close, stringResource(R.string.btn_close),
+                Modifier.size(38.dp).background(palette.chip, CircleShape).padding(8.dp), tint = palette.text)
+        }
+        Text(title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = palette.text,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (busy) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                PlatformLoading(Modifier.size(22.dp), color = palette.primary, strokeWidth = 2.dp)
+            }
+        } else {
+            IconButton(onClick = submit, enabled = canSend) {
+                Icon(Icons.Rounded.ArrowUpward, stringResource(R.string.send_reply),
+                    Modifier.size(38.dp).background(if (canSend) palette.primary else palette.chip, CircleShape)
+                        .padding(7.dp), tint = if (canSend) palette.onPrimary else palette.textSecondary)
+            }
+        }
+    }
+}
+@Composable
+private fun ComposerTool(
+    glass: Boolean, active: Boolean, enabled: Boolean, emoji: Boolean, count: Int, onClick: () -> Unit
+) {
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val shape = if (glass) CircleShape else FlowShapes.item
+    val background = when {
+        active && glass -> colors.primary
+        active -> colors.primaryContainer
+        glass -> colors.surfaceContainerHighest
+        else -> Color.Transparent
+    }
+    val tint = when {
+        !enabled -> colors.onSurfaceVariant.copy(alpha = .38f)
+        active && glass -> colors.onPrimary
+        active -> colors.onPrimaryContainer
+        glass -> colors.primary
+        else -> colors.onSurfaceVariant
+    }
+    val icon = when {
+        active -> Icons.Rounded.Keyboard
+        emoji && glass -> Icons.Rounded.SentimentSatisfied
+        emoji -> Icons.Outlined.EmojiEmotions
+        glass -> Icons.Rounded.PhotoLibrary
+        else -> Icons.Outlined.InsertPhoto
+    }
+    val description = when {
+        active -> R.string.flow_show_keyboard
+        emoji -> R.string.insert_emotions
+        else -> R.string.insert_photo
+    }
+    Box(Modifier.size(FlowSpacing.touch).semantics { selected = active }
+        .clip(shape).background(background).clickable(enabled = enabled,
+            role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center) {
+        BadgedBox(badge = {
+            if (count > 0) Badge(backgroundColor = colors.primary, contentColor = colors.onPrimary) {
+                Text(count.toString(), style = MaterialTheme.typography.caption)
+            }
+        }) {
+            Icon(icon, stringResource(description), tint = tint)
         }
     }
 }

@@ -1,14 +1,23 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose.video
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.ui.theme.flow.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.CircularProgressIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformLoading
 import androidx.compose.material.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
@@ -43,14 +52,15 @@ fun MediaControlButtons(
         mutableStateOf(true)
     }
 
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
     val appearAlpha = remember { Animatable(0f) }
 
-    LaunchedEffect(controlsVisible) {
+    LaunchedEffect(controlsVisible, glass) {
         appearAlpha.animateTo(
             targetValue = if (controlsVisible) 1f else 0f,
             animationSpec = tween(
-                durationMillis = 250,
-                easing = LinearEasing
+                durationMillis = if (glass) 240 else 180,
+                easing = if (glass) CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f) else CubicBezierEasing(0.2f, 0f, 0f, 1f)
             )
         )
         setControlsExistOnUITree(controlsVisible)
@@ -60,7 +70,7 @@ fun MediaControlButtons(
         MediaControlButtonsContent(
             modifier = Modifier
                 .alpha(appearAlpha.value)
-                .background(Color.Black.copy(alpha = appearAlpha.value * 0.6f))
+                .background(Color.Black.copy(alpha = if (glass) 0.18f else 0.36f))
                 .then(modifier)
         )
     } else {
@@ -101,26 +111,27 @@ fun PlayPauseButton(modifier: Modifier = Modifier) {
     val isPlaying by controller.collect { isPlaying }
     val playbackState by controller.collect { playbackState }
 
-    IconButton(
-        onClick = { controller.togglePlaying() },
-        modifier = modifier
-    ) {
-        if (isPlaying) {
-            ShadowedIcon(icon = Icons.Filled.Pause)
-        } else {
-            when (playbackState) {
-                PlaybackState.ENDED -> {
-                    ShadowedIcon(icon = Icons.Filled.Restore)
-                }
+    val (icon, label) = when {
+        isPlaying -> Icons.Filled.Pause to R.string.video_pause
+        playbackState == PlaybackState.ENDED -> Icons.Filled.Restore to R.string.video_replay
+        else -> Icons.Filled.PlayArrow to R.string.btn_play
+    }
+    PlaybackButton(modifier, icon, label, !isPlaying && playbackState == PlaybackState.BUFFERING) {
+        controller.togglePlaying()
+    }
+}
 
-                PlaybackState.BUFFERING -> {
-                    CircularProgressIndicator()
-                }
-
-                else -> {
-                    ShadowedIcon(icon = Icons.Filled.PlayArrow)
-                }
-            }
-        }
+@Composable
+internal fun PlaybackButton(
+    modifier: Modifier, icon: ImageVector, label: Int, buffering: Boolean = false, onClick: () -> Unit
+) {
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val palette = androidx.compose.material3.MaterialTheme.colorScheme
+    val shape = if (glass) CircleShape else FlowShapes.item
+    val tint = if (glass) Color.White else palette.onPrimaryContainer
+    IconButton(onClick = onClick, modifier = modifier.size(if (glass) 60.dp else 56.dp)
+        .clip(shape).background(if (glass) Color.Black.copy(alpha = 0.56f) else palette.primaryContainer)) {
+        if (buffering) PlatformLoading(color = tint)
+        else Icon(icon, stringResource(label), Modifier.size(32.dp), tint = tint)
     }
 }

@@ -1,7 +1,19 @@
 package com.huanchengfly.tieba.post.ui.page.main.notifications
 
-import com.huanchengfly.tieba.post.ui.widgets.compose.fluxListCard
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.runtime.derivedStateOf
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
 
+
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.designsystem.pixel.pixelInboxIcon
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
 import androidx.compose.ui.platform.LocalConfiguration
 
 import androidx.compose.foundation.layout.widthIn
@@ -42,11 +54,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Scaffold
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformInlineAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Comment
 import androidx.compose.material.icons.rounded.AlternateEmail
@@ -129,6 +142,8 @@ fun NotificationsHubPage() {
         notifications.cancel(NotifyJobService.ID_REPLY)
         notifications.cancel(NotifyJobService.ID_AT)
     }
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val list = rememberLazyListState()
     Scaffold(
         backgroundColor = Color.Transparent,
         topBar = {
@@ -136,7 +151,7 @@ fun NotificationsHubPage() {
                 title = stringResource(R.string.title_notifications),
                 navigationIcon = accountNavIconIfCompact(),
                 actions = {
-                    TextButton(enabled = uid.isNotBlank() && !markingRead, onClick = {
+                    PlatformInlineAction(enabled = uid.isNotBlank() && !markingRead, onClick = {
                         markAllRead(context, uid, entries)
                         entries = entries.map { it.copy(hasNew = false) }
                         HubCache.entries[uid] = entries
@@ -161,13 +176,13 @@ fun NotificationsHubPage() {
             )
         }, modifier = Modifier.fillMaxSize()
     ) { padding ->
-        LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)
+        LazyColumn(state = list, flingBehavior = platformFling(), modifier = Modifier.fillMaxSize().padding(padding)
             .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 760.dp).fillMaxWidth(),
             contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp + LocalMainBottomInsets.current)) {
             items(entries, key = { it.type.name }) { entry ->
                 HubRow(entry.type.icon(), entry.type.hubTitle(),
                     if (uid.isBlank()) "登录后查看消息" else entry.preview.ifBlank { if (loading) "加载中…" else stringResource(R.string.tip_hub_no_new_message) },
-                    entry.hasNew && !hideDot, onClick = {
+                    entry.hasNew && !hideDot, first = entries.firstOrNull()?.type == entry.type, onClick = {
                         if (uid.isBlank()) navigator.navigate(LoginPageDestination)
                         else {
                             context.getSharedPreferences(NOTIFY_PREFS, Context.MODE_PRIVATE).edit()
@@ -185,7 +200,7 @@ fun NotificationsHubPage() {
                     loading -> "加载中…"
                     else -> "查看粉丝列表"
                 }
-                HubRow(Icons.Rounded.Person, "粉丝", preview, false) {
+                HubRow(Icons.Rounded.Person, "粉丝", preview, false, last = true, first = entries.isEmpty()) {
                     if (uid.isBlank()) navigator.navigate(LoginPageDestination)
                     else navigator.navigate(FollowListPageDestination(fans = true))
                 }
@@ -234,58 +249,26 @@ private fun HubRow(
     title: String,
     subtitle: String,
     showDot: Boolean,
+    first: Boolean = false,
+    last: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val compactWindow = LocalConfiguration.current.screenWidthDp < 360
-    Row(
-        modifier = Modifier
-            .fluxListCard()
-            .clickable(onClick = onClick)
-            .padding(horizontal = if (compactWindow) 12.dp else 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(ExtendedTheme.colors.chip),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = ExtendedTheme.colors.text,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.subtitle1,
-                color = ExtendedTheme.colors.text
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.caption,
-                color = ExtendedTheme.colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (showDot) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(ExtendedTheme.colors.accent)
-            )
-        }
-    }
-}
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val pixelIcon = if (LocalFlowDesign.current == FlowDesign.Pixel) colors.pixelInboxIcon(showDot) else null
+    com.huanchengfly.tieba.post.ui.page.chat.MessageInboxRow(
+        title = title,
+        unread = if (showDot) "" else null,
+        avatar = { bounds ->
+            Box(bounds.background(pixelIcon?.background ?: colors.primaryContainer), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(22.dp), tint = pixelIcon?.foreground ?: colors.onPrimaryContainer)
+            }
+        },
+        preview = {
+            Text(subtitle, style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        },
+        onClick = onClick,
+    )}
 
 private data class HubEntry(
     val type: NotificationsType,
@@ -406,4 +389,45 @@ private fun markAllRead(context: Context, uid: String, entries: List<HubEntry>) 
     val editor = context.getSharedPreferences(NOTIFY_PREFS, Context.MODE_PRIVATE).edit()
     entries.forEach { editor.putString(seenKey(uid, it.type), it.key) }
     editor.apply()
+}
+
+@Composable
+private fun GlassInboxRow(
+    icon: ImageVector, title: String, subtitle: String, unread: Boolean,
+    first: Boolean, last: Boolean, onClick: () -> Unit
+) {
+    val colors = ExtendedTheme.colors
+    val top = if (first) 22.dp else 0.dp
+    val bottom = if (last) 22.dp else 0.dp
+    val shape = RoundedCornerShape(top, top, bottom, bottom)
+    val badge = when (icon) {
+        Icons.Rounded.Comment -> Color(0xFF2879DB)
+        Icons.Rounded.AlternateEmail -> Color(0xFF8254D8)
+        Icons.Rounded.ThumbUp -> Color(0xFFD34664)
+        else -> Color(0xFF128775)
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = if (last) 14.dp else 0.dp)
+            .clip(shape).background(colors.card).clickable(onClick = onClick)
+            .padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(Modifier.size(38.dp).background(badge, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(22.dp), tint = Color.White)
+        }
+        Column(Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(end = 12.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = colors.text, fontSize = 16.sp, lineHeight = 21.sp,
+                        fontWeight = FontWeight.SemiBold)
+                    Text(subtitle, fontSize = 14.sp, lineHeight = 20.sp, color = colors.textSecondary,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (unread) Box(Modifier.size(9.dp).background(colors.primary, CircleShape))
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = colors.textSecondary)
+            }
+            if (!last) Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.divider))
+        }
+    }
 }

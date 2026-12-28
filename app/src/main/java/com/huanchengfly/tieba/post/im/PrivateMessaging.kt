@@ -1,7 +1,7 @@
 package com.huanchengfly.tieba.post.im
 
-/** Paused pending the upstream private messaging update. */
+/** Active private messaging capabilities. */
 object PrivateMessaging {
-    const val enabled = false
+    const val enabled = true
     const val historyEnabled = false
 }

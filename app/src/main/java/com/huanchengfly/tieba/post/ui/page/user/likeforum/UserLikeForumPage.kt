@@ -1,10 +1,17 @@
 package com.huanchengfly.tieba.post.ui.page.user.likeforum
 
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.widgets.compose.GlassDirectoryRow
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
@@ -29,11 +36,10 @@ import com.huanchengfly.tieba.post.arch.getOrNull
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
-import com.huanchengfly.tieba.post.ui.widgets.compose.PullRefreshLogoIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowRefreshBox
 import com.huanchengfly.tieba.post.ui.widgets.compose.Container
 import com.huanchengfly.tieba.post.ui.widgets.compose.ErrorScreen
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
@@ -130,7 +136,7 @@ fun UserLikeForumPage(
         val pullRefreshModifier =
             if (enablePullRefresh) Modifier.pullRefresh(pullRefreshState) else Modifier
 
-        Box(modifier = pullRefreshModifier) {
+        FlowRefreshBox(pullRefreshState, isRefreshing, modifier = pullRefreshModifier) {
             LoadMoreLayout(
                 isLoading = isLoadingMore,
                 onLoadMore = {
@@ -151,13 +157,6 @@ fun UserLikeForumPage(
                 )
             }
 
-            PullRefreshLogoIndicator(
-                refreshing = isRefreshing,
-                state = pullRefreshState,
-                modifier = Modifier.align(Alignment.TopCenter),
-                backgroundColor = ExtendedTheme.colors.pullRefreshIndicator,
-                contentColor = ExtendedTheme.colors.onPrimary,
-            )
         }
     }
     }
@@ -170,21 +169,25 @@ private fun UserLikeForumList(
     fluid: Boolean = false,
     lazyListState: LazyListState = rememberLazyListState(),
 ) {
+    val width = LocalConfiguration.current.screenWidthDp
+    val columns = if (fluid && width >= 840) 2 else 1
+    val rows = remember(data, columns) { data.chunked(columns) }
     MyLazyColumn(state = lazyListState) {
-        items(
-            items = data,
-            key = { it.id }
-        ) {
+        items(rows, key = { it.first().id }) { row ->
             Container(fluid = fluid) {
-                UserLikeForumItem(
-                    item = it,
-                    onClick = {
-                        onClickForum(it)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    row.forEach { forum ->
+                        UserLikeForumItem(
+                            item = forum,
+                            onClick = { onClickForum(forum) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }
@@ -196,26 +199,33 @@ private fun UserLikeForumItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        GlassDirectoryRow(item.avatar, AnnotatedString(item.name.orEmpty()), item.slogan,
+            onClick, modifier = modifier, forum = true)
+        return
+    }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .clickable(onClick = onClick)
-            .then(modifier),
+            .padding(vertical = 10.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Avatar(
             data = item.avatar,
-            size = Sizes.Medium,
+            size = 40.dp,
             contentDescription = null
         )
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(text = item.name.orEmpty(), style = MaterialTheme.typography.subtitle1)
+            Text(text = item.name.orEmpty(), style = androidx.compose.material3.MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             item.slogan.takeUnless { it.isNullOrEmpty() }?.let {
                 Text(
                     text = it,
-                    style = MaterialTheme.typography.body2,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     color = ExtendedTheme.colors.textSecondary
                 )
             }

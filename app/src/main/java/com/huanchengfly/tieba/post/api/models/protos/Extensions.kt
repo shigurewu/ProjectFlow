@@ -202,6 +202,12 @@ fun PostInfoList.updateAgreeStatus(
     this
 }
 
+private fun PbContent.mediaDimensions(): Pair<Int, Int> {
+    val width = bsize.substringBefore(',').trim().toIntOrNull() ?: 0
+    val height = bsize.substringAfter(',', "").substringBefore(',').trim().toIntOrNull() ?: 0
+    return if (width > 0 && height > 0) width to height else 0 to 0
+}
+
 private val PbContent.picUrl: String
     get() =
         ImageUtil.getUrl(
@@ -261,8 +267,7 @@ val List<PbContent>.renders: ImmutableList<PbContentRender>
                 }
 
                 3 -> {
-                    val width = it.bsize.split(",")[0].toInt()
-                    val height = it.bsize.split(",")[1].toInt()
+                    val (width, height) = it.mediaDimensions()
                     renders.add(
                         PicContentRender(
                             picUrl = it.picUrl,
@@ -298,8 +303,7 @@ val List<PbContent>.renders: ImmutableList<PbContentRender>
 
                 5 -> {
                     if (it.src.isNotBlank()) {
-                        val width = it.bsize.split(",")[0].toInt()
-                        val height = it.bsize.split(",")[1].toInt()
+                        val (width, height) = it.mediaDimensions()
                         renders.add(
                             VideoContentRender(
                                 videoUrl = it.link,
@@ -348,8 +352,7 @@ val List<PbContent>.renders: ImmutableList<PbContentRender>
                             )
                         )
                     } else {
-                        val width = it.bsize.split(",")[0].toInt()
-                        val height = it.bsize.split(",")[1].toInt()
+                        val (width, height) = it.mediaDimensions()
                         renders.add(
                             PicContentRender(
                                 picUrl = it.src,

@@ -1,5 +1,13 @@
 package com.huanchengfly.tieba.post.ui.page.settings.meme
 
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowSegmentedPill
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowSegment
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.graphics.graphicsLayer
+
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,11 +24,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.CircularProgressIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformLoading
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Tab
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
@@ -32,7 +39,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,8 +58,6 @@ import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.ConfirmDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
-import com.huanchengfly.tieba.post.ui.widgets.compose.PagerTabIndicator
-import com.huanchengfly.tieba.post.ui.widgets.compose.TabRow
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
@@ -106,7 +116,7 @@ fun MemeEmoticonPage(
     }
 
     MyScaffold(
-        backgroundColor = Color.Transparent,
+        backgroundColor = com.huanchengfly.tieba.post.ui.page.settings.components.settingsCanvas,
         topBar = {
             TitleCentredToolbar(
                 title = {
@@ -122,7 +132,7 @@ fun MemeEmoticonPage(
                 actions = {
                     if (isLoggedIn) {
                         if (isSyncing) {
-                            CircularProgressIndicator(
+                            PlatformLoading(
                                 modifier = Modifier
                                     .padding(end = 16.dp)
                                     .size(20.dp),
@@ -163,52 +173,23 @@ fun MemeEmoticonPage(
                 ) {}
             } else {
                 val coroutineScope = rememberCoroutineScope()
+                val pagerMotion = com.huanchengfly.tieba.post.ui.theme.flow.rememberFlowPagerMotion()
                 val pagerState = rememberPagerState { 2 }
-                TabRow(
-                    selectedTabIndex = pagerState.currentPage,
-                    indicator = { tabPositions ->
-                        PagerTabIndicator(pagerState = pagerState, tabPositions = tabPositions)
-                    },
-                    divider = {},
-                    backgroundColor = Color.Transparent,
-                    contentColor = ExtendedTheme.colors.primary,
-                ) {
-                    Tab(
-                        selected = pagerState.currentPage == 0,
-                        onClick = { coroutineScope.launch { pagerState.animateScrollToPage(0) } },
-                        selectedContentColor = ExtendedTheme.colors.primary,
-                        unselectedContentColor = ExtendedTheme.colors.textSecondary,
-                    ) {
-                        Box(
-                            modifier = Modifier.height(48.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(id = R.string.title_meme_collect),
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
-                    Tab(
-                        selected = pagerState.currentPage == 1,
-                        onClick = { coroutineScope.launch { pagerState.animateScrollToPage(1) } },
-                        selectedContentColor = ExtendedTheme.colors.primary,
-                        unselectedContentColor = ExtendedTheme.colors.textSecondary,
-                    ) {
-                        Box(
-                            modifier = Modifier.height(48.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(id = R.string.title_meme_diy),
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
-                }
+                FlowSegmentedPill(
+                    segments = listOf(
+                        FlowSegment(stringResource(R.string.title_meme_collect)),
+                        FlowSegment(stringResource(R.string.title_meme_diy)),
+                    ),
+                    selectedIndex = pagerState.currentPage,
+                    onSelect = { index -> coroutineScope.launch { pagerMotion.select(pagerState, index) } },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = FlowSpacing.gutter),
+                    verticalInset = FlowSpacing.small,
+                    pagerPosition = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+                )
                 HorizontalPager(
                     state = pagerState,
-                    modifier = Modifier.weight(1f),
+                    flingBehavior = com.huanchengfly.tieba.post.ui.theme.flow.platformPagerFling(pagerState),
+                    modifier = Modifier.weight(1f).graphicsLayer { alpha = pagerMotion.alpha },
                     key = { it },
                 ) { page ->
                     val list = if (page == 0) collectList else diyList
@@ -220,14 +201,17 @@ fun MemeEmoticonPage(
                         onReload = { viewModel.send(MemeEmoticonUiIntent.Sync) },
                         clickToReload = true,
                     ) {
+                        val glass = LocalFlowDesign.current == FlowDesign.Glass
+                        val gap = if (glass) FlowSpacing.small else FlowSpacing.medium
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(72.dp),
+                            flingBehavior = platformFling(),
+                            columns = GridCells.Adaptive(if (glass) 72.dp else 80.dp),
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 8.dp),
-                            contentPadding = PaddingValues(vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                .padding(horizontal = FlowSpacing.gutter),
+                            contentPadding = PaddingValues(vertical = FlowSpacing.medium),
+                            verticalArrangement = Arrangement.spacedBy(gap),
+                            horizontalArrangement = Arrangement.spacedBy(gap),
                         ) {
                             items(list, key = { it.id }) { item ->
                                 MemeEmoticonItem(
@@ -252,9 +236,13 @@ private fun MemeEmoticonItem(
     item: MemeEmoticon,
     onLongClick: () -> Unit,
 ) {
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
     Box(
         modifier = Modifier
             .aspectRatio(1f)
+            .clip(if (glass) FlowGlassShapes.control else FlowShapes.item)
+            .background(if (glass) colors.surfaceContainer else colors.secondaryContainer)
             .combinedClickable(
                 onClick = {},
                 onLongClick = onLongClick

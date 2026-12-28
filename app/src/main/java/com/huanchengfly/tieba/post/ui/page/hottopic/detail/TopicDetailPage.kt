@@ -1,27 +1,26 @@
 package com.huanchengfly.tieba.post.ui.page.hottopic.detail
 
-import androidx.compose.animation.animateContentSize
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.tween
+import com.huanchengfly.tieba.post.ui.common.anim.MotionTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.ProvideTextStyle
-import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.material.rememberScaffoldState
 import androidx.compose.runtime.Composable
@@ -46,7 +45,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.TopicInfoBean
 import com.huanchengfly.tieba.post.api.models.protos.hasAgree
@@ -55,17 +53,24 @@ import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
-import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
-import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.theme.compose.loadMoreIndicator
+import com.huanchengfly.tieba.post.ui.page.ProvideThreadNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
-import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
+import com.huanchengfly.tieba.post.ui.widgets.compose.NetworkImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material3.MaterialTheme as M3
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.Container
 import com.huanchengfly.tieba.post.ui.widgets.compose.FeedCard
+import com.huanchengfly.tieba.post.ui.widgets.compose.sharedThreadBounds
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
+import com.huanchengfly.tieba.post.ui.widgets.compose.DefaultIndicator
 import com.huanchengfly.tieba.post.ui.widgets.compose.LoadMoreLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
@@ -96,6 +101,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.feedCardListSpacing
 @Destination
 @Composable
 fun TopicDetailPage(
+    animatedVisibilityScope: androidx.compose.animation.AnimatedVisibilityScope,
     topicId: Long,
     topicName: String,
     navigator: DestinationsNavigator,
@@ -162,7 +168,7 @@ fun TopicDetailPage(
         }
     }
 
-    ProvideNavigator(navigator = navigator) {
+    ProvideThreadNavigator(navigator, animatedVisibilityScope) {
         StateScreen(
             modifier = Modifier.fillMaxSize(),
             isEmpty = topicInfo == null,
@@ -328,6 +334,7 @@ fun TopicDetailPage(
                                         Container {
                                             FeedCard(
                                                     item = wrapImmutable(item),
+                                                    modifier = Modifier.sharedThreadBounds(item.threadInfo.threadId),
                                                     onClick = {
                                                         navigator.navigate(
                                                             ThreadPageDestination(
@@ -386,12 +393,20 @@ private fun TopicToolbar(
     val navigator = LocalNavigator.current
     Toolbar(
         title = {
-            if (showTitle) Text(
-                text = stringResource(
-                    id = R.string.title_topic,
-                    topicName
-                )
-            )
+            val glass = LocalFlowDesign.current == FlowDesign.Glass
+            val reveal = fadeIn(tween(MotionTokens.DurationControl, easing = MotionTokens.EasingEnter))
+            AnimatedVisibility(
+                visible = showTitle,
+                enter = if (glass) reveal else reveal + slideInVertically(
+                    tween(MotionTokens.DurationControl, easing = MotionTokens.EasingEnter)
+                ) { it / 3 },
+                exit = fadeOut(tween(MotionTokens.DurationExit)),
+            ) {
+                Text(stringResource(R.string.title_topic, topicName),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = if (glass) M3.typography.titleMedium else M3.typography.titleLarge,
+                    fontWeight = if (glass) FontWeight.SemiBold else FontWeight.Medium)
+            }
         },
         navigationIcon = {
             BackNavigationIcon(onBackPressed = {
@@ -409,62 +424,14 @@ private fun TopicLoadMoreIndicator(
     willLoad: Boolean,
     hasMore: Boolean,
 ) {
-    Surface(
-        elevation = 8.dp,
-        shape = RoundedCornerShape(100),
-        color = ExtendedTheme.colors.loadMoreIndicator,
-        contentColor = ExtendedTheme.colors.text
-    ) {
-        Row(
-            modifier = Modifier
-                .height(IntrinsicSize.Min)
-                .padding(10.dp)
-                .animateContentSize(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ProvideTextStyle(value = MaterialTheme.typography.body2.copy(fontSize = 13.sp)) {
-                when {
-                    isLoading -> {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 3.dp,
-                            color = ExtendedTheme.colors.primary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(id = R.string.text_loading),
-                            modifier = Modifier.padding(horizontal = 8.dp)
-                        )
-                    }
-
-                    loadMoreEnd -> {
-                        Text(
-                            text = stringResource(id = R.string.no_more),
-                            modifier = Modifier.padding(horizontal = 8.dp)
-                        )
-                    }
-
-                    hasMore -> {
-                        Text(
-                            text = if (willLoad) stringResource(id = R.string.release_to_load) else stringResource(
-                                id = R.string.pull_to_load
-                            ),
-                            modifier = Modifier.padding(horizontal = 8.dp)
-                        )
-                    }
-
-                    else -> {
-                        Text(
-                            text = if (willLoad) stringResource(id = R.string.release_to_load_latest_posts) else stringResource(
-                                id = R.string.pull_to_load_latest_posts
-                            ),
-                            modifier = Modifier.padding(horizontal = 8.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
+    DefaultIndicator(
+        isLoading = isLoading,
+        loadEnd = loadMoreEnd,
+        willLoad = willLoad,
+        loadEndText = stringResource(R.string.no_more),
+        pullToLoadText = stringResource(if (hasMore) R.string.pull_to_load else R.string.pull_to_load_latest_posts),
+        releaseToLoadText = stringResource(if (hasMore) R.string.release_to_load else R.string.release_to_load_latest_posts),
+    )
 }
 
 @Composable
@@ -474,71 +441,23 @@ private fun TopicHeader(
     onForumClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Avatar(
-                data = topicInfo.topicImage,
-                size = Sizes.Large,
-                contentDescription = topicInfo.topicDesc,
-                shape = RoundedCornerShape(12.dp)
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                // 话题全称不截断：榜内话题名往往较长，截断后无法辨认具体话题
-                Text(
-                    text = stringResource(id = R.string.title_topic, topicInfo.topicName),
-                    style = MaterialTheme.typography.subtitle1,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (topicInfo.idxNum > 0) {
-                        // 排名做成实心徽章：一眼可见当前话题在榜内的位次
-                        Text(
-                            text = stringResource(id = R.string.topic_index, topicInfo.idxNum),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = ExtendedTheme.colors.onAccent,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100))
-                                .background(ExtendedTheme.colors.accent)
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                    Text(
-                        text = stringResource(
-                            id = R.string.hot_num,
-                            topicInfo.discussNum.getShortNumString()
-                        ),
-                        style = MaterialTheme.typography.caption,
-                        color = ExtendedTheme.colors.textSecondary
-                    )
-                }
-            }
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val c = M3.colorScheme
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(FlowSpacing.postPadding)) {
+        if (glass) {
+            GlassTopicCover(topicInfo)
+        } else {
+            PixelTopicCover(topicInfo)
         }
-        // 话题介绍完整展示，不再交由列表页截断
         if (topicInfo.topicDesc.isNotBlank()) {
-            Text(
-                text = topicInfo.topicDesc,
-                style = MaterialTheme.typography.body2,
-                color = ExtendedTheme.colors.textSecondary,
-            )
+            Text(topicInfo.topicDesc, style = if (glass) M3.typography.bodyLarge else M3.typography.bodyMedium,
+                color = c.onSurfaceVariant)
         }
         if (relateForums.isNotEmpty()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState(), flingBehavior = platformFling()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 relateForums.forEach { forum ->
@@ -549,6 +468,54 @@ private fun TopicHeader(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PixelTopicCover(info: TopicInfoBean) {
+    val c = M3.colorScheme
+    Column(Modifier.fillMaxWidth().background(c.surfaceContainer, FlowShapes.group)
+        .padding(FlowSpacing.postPadding), verticalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+        Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+            if (info.topicImage.isNotBlank()) {
+                NetworkImage(imageUri = info.topicImage, contentDescription = null,
+                    modifier = Modifier.size(Sizes.Large).clip(FlowShapes.item), contentScale = ContentScale.Crop)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
+                if (info.idxNum > 0) {
+                    Text(stringResource(R.string.topic_index, info.idxNum), style = M3.typography.labelMedium,
+                        color = c.onPrimary, modifier = Modifier.background(c.primary, FlowShapes.pill)
+                            .padding(horizontal = FlowSpacing.medium, vertical = FlowSpacing.small))
+                }
+                Text(stringResource(R.string.hot_num, info.discussNum.getShortNumString()),
+                    style = M3.typography.labelMedium, color = c.onSurfaceVariant)
+            }
+        }
+        Text(stringResource(R.string.title_topic, info.topicName), style = M3.typography.titleLarge,
+            color = c.onSurface, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun GlassTopicCover(info: TopicInfoBean) {
+    val c = M3.colorScheme
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FlowSpacing.postPadding),
+        verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
+            if (info.idxNum > 0) {
+                Text(stringResource(R.string.topic_index, info.idxNum), color = c.primary,
+                    style = M3.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            }
+            Text(stringResource(R.string.title_topic, info.topicName), color = c.onSurface,
+                style = M3.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.hot_num, info.discussNum.getShortNumString()),
+                color = c.onSurfaceVariant, style = M3.typography.bodySmall)
+        }
+        if (info.topicImage.isNotBlank()) {
+            NetworkImage(imageUri = info.topicImage, contentDescription = null,
+                modifier = Modifier.size(84.dp).clip(FlowGlassShapes.item), contentScale = ContentScale.Crop)
         }
     }
 }

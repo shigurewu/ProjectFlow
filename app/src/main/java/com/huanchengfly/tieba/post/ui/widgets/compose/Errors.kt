@@ -1,10 +1,16 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose
 
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.ui.unit.sp
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
 import androidx.compose.material.Icon
-import androidx.compose.material.TextButton
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformInlineAction
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,7 +54,34 @@ fun TipScreen(
     scrollable: Boolean = true,
 ) {
     val scrollableModifier =
-        if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        if (scrollable) Modifier.verticalScroll(rememberScrollState(), flingBehavior = platformFling()) else Modifier
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        val colors = androidx.compose.material3.MaterialTheme.colorScheme
+        Column(modifier.then(scrollableModifier).padding(horizontal = 24.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+            image()
+            Column(Modifier.widthIn(max = 340.dp).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                ProvideContentColor(colors.onSurface) {
+                    ProvideTextStyle(MaterialTheme.typography.h6.copy(
+                        fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp,
+                        textAlign = TextAlign.Center)) { title() }
+                }
+                ProvideContentColor(colors.onSurfaceVariant) {
+                    ProvideTextStyle(MaterialTheme.typography.body1.copy(
+                        fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)) { message() }
+                }
+            }
+            Column(Modifier.widthIn(max = 220.dp).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalGlassStatusActions provides true) { actions() }
+            }
+        }
+        return
+    }
     val widthFraction =
         if (LocalWindowSizeClass.current.widthSizeClass == WindowWidthSizeClass.Compact) 0.9f else 0.5f
     Column(
@@ -67,7 +100,7 @@ fun TipScreen(
                 image()
             }
             ProvideTextStyle(
-                value = MaterialTheme.typography.h6.copy(
+                value = androidx.compose.material3.MaterialTheme.typography.titleLarge.copy(
                     color = ExtendedTheme.colors.text,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
@@ -76,7 +109,7 @@ fun TipScreen(
                 title()
             }
             ProvideTextStyle(
-                value = MaterialTheme.typography.body1.copy(
+                value = androidx.compose.material3.MaterialTheme.typography.bodyMedium.copy(
                     color = ExtendedTheme.colors.textSecondary,
                     textAlign = TextAlign.Center
                 )
@@ -175,10 +208,20 @@ fun ErrorTipScreen(
         modifier = modifier,
         image = {
             Icon(
-                imageVector = Icons.Outlined.Info,
+                imageVector = if (LocalFlowDesign.current == FlowDesign.Glass) when (errorType) {
+                    ErrorType.NETWORK -> Icons.Outlined.WifiOff
+                    ErrorType.SERVER -> Icons.Outlined.CloudOff
+                    ErrorType.NOT_LOGGED_IN -> Icons.Outlined.AccountCircle
+                    ErrorType.UNKNOWN -> Icons.Outlined.ErrorOutline
+                } else when (errorType) {
+                    ErrorType.NETWORK -> Icons.Rounded.WifiOff
+                    ErrorType.SERVER -> Icons.Rounded.CloudOff
+                    ErrorType.NOT_LOGGED_IN -> Icons.Rounded.AccountCircle
+                    ErrorType.UNKNOWN -> Icons.Rounded.Error
+                },
                 contentDescription = null,
                 tint = ExtendedTheme.colors.textSecondary,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(if (LocalFlowDesign.current == FlowDesign.Glass) 60.dp else 48.dp),
             )
         },
         message = {
@@ -198,7 +241,7 @@ fun ErrorTipScreen(
                 }
                 appendMessage()
                 if (errorType == ErrorType.SERVER && (errorCode != null || errorMessage.isNotBlank())) {
-                    TextButton(onClick = { showDetails = !showDetails }) {
+                    PlatformInlineAction(onClick = { showDetails = !showDetails }) {
                         Text(stringResource(if (showDetails) R.string.action_hide_error_details else R.string.action_show_error_details))
                     }
                     if (showDetails) {

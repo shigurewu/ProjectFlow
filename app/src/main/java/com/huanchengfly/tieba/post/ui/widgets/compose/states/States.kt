@@ -44,46 +44,7 @@ val DefaultLoadingScreen: @Composable StateScreenScope.() -> Unit = {
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center
     ) {
-        ThreeDotsLoading()
-    }
-}
-
-/** MD3 风格加载动画：三点波浪脉冲 */
-@Composable
-fun ThreeDotsLoading(
-    modifier: Modifier = Modifier,
-    color: Color = ExtendedTheme.colors.primary,
-    dotSize: Dp = 12.dp,
-) {
-    val transition = rememberInfiniteTransition(label = "dots")
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        repeat(3) { index ->
-            val delay = index * 150
-            val pulse by transition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 500, delayMillis = delay, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "dot$index"
-            )
-            Box(
-                modifier = Modifier
-                    .size(dotSize)
-                    .graphicsLayer {
-                        scaleX = 0.6f + 0.4f * pulse
-                        scaleY = 0.6f + 0.4f * pulse
-                        alpha = 0.35f + 0.65f * pulse
-                        translationY = -8f * pulse
-                    }
-                    .background(color, CircleShape)
-            )
-        }
+        com.huanchengfly.tieba.post.ui.widgets.compose.PlatformLoading()
     }
 }
 
@@ -103,10 +64,14 @@ val DefaultEmptyScreen: @Composable StateScreenScope.() -> Unit = {
 }
 
 val DefaultErrorScreen: @Composable StateScreenScope.() -> Unit = {
-    Text(
-        text = stringResource(id = R.string.error_tip),
-        style = MaterialTheme.typography.body1,
-        color = ExtendedTheme.colors.textSecondary
+    com.huanchengfly.tieba.post.ui.widgets.compose.ErrorTipScreen(
+        errorType = com.huanchengfly.tieba.post.ui.widgets.compose.ErrorType.UNKNOWN,
+        errorMessage = "",
+        actions = {
+            if (canReload) Button(onClick = { reload() }) {
+                Text(stringResource(R.string.btn_reload))
+            }
+        }
     )
 }
 

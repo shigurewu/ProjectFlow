@@ -1,6 +1,8 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -19,6 +21,7 @@ class GlassPullRefreshState internal constructor(
     val thresholdPx: Float,
     val maxOffsetPx: Float,
     private val scope: CoroutineScope,
+    private val glass: Boolean,
 ) {
     var offsetPx by mutableFloatStateOf(0f)
         private set
@@ -28,7 +31,8 @@ class GlassPullRefreshState internal constructor(
     private val cycle = RefreshCycle()
     private var settling by mutableStateOf(false)
     private var job: Job? = null
-    private var dragged = false
+    private var dragged by mutableStateOf(false)
+    val isDragging: Boolean get() = dragged && offsetPx > 0f
     val isBusy: Boolean get() = refreshing || cycle.inFlight || settling
     val progress: Float get() = (offsetPx / thresholdPx).coerceIn(0f, 1f)
     val isReady: Boolean get() = offsetPx >= thresholdPx
@@ -62,7 +66,7 @@ class GlassPullRefreshState internal constructor(
             try {
                 beforeRefresh()
                 animate(offsetPx, thresholdPx,
-                    animationSpec = tween(280, easing = FastOutSlowInEasing)) { value, _ -> offsetPx = value }
+                    animationSpec = if (glass) spring<Float>(.88f, 440f) else tween(240, easing = CubicBezierEasing(.2f, 0f, 0f, 1f))) { value, _ -> offsetPx = value }
                 onRefresh()
             } catch (cancel: CancellationException) {
                 cycle.cancel(); refreshing = false; offsetPx = 0f
@@ -85,7 +89,7 @@ class GlassPullRefreshState internal constructor(
         settling = offsetPx > 0f
         job = scope.launch {
             try {
-                animate(offsetPx, 0f, animationSpec = spring<Float>(
+                animate(offsetPx, 0f, animationSpec = if (!glass) tween<Float>(200, easing = CubicBezierEasing(.2f, 0f, 0f, 1f)) else spring<Float>(
                     dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)) { value, _ -> offsetPx = value }
                 offsetPx = 0f
             } finally { settling = false }
@@ -124,11 +128,12 @@ fun rememberGlassPullRefreshState(
 ): GlassPullRefreshState {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val state = remember(threshold, maxOffset, density) {
-        GlassPullRefreshState(with(density) { threshold.toPx() }, with(density) { maxOffset.toPx() }, scope)
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val state = remember(threshold, maxOffset, density, glass) {
+        GlassPullRefreshState(with(density) { threshold.toPx() }, with(density) { maxOffset.toPx() }, scope, glass)
     }
     state.onRefresh = onRefresh
-    LaunchedEffect(refreshing, refreshCompleted) { state.updateRequest(refreshing, refreshCompleted) }
+    LaunchedEffect(state, refreshing, refreshCompleted) { state.updateRequest(refreshing, refreshCompleted) }
     return state
 }
 fun Modifier.glassPullRefresh(state: GlassPullRefreshState): Modifier = nestedScroll(state.connection)

@@ -106,7 +106,7 @@ class OKSignService : IntentService(TAG), CoroutineScope, ProgressListener {
             .setContentText(text)
             .setContentTitle(title)
             .setSubText(getString(R.string.title_oksign))
-            .setSmallIcon(R.drawable.ic_oksign)
+            .setSmallIcon(R.drawable.flow_notification)
             .setAutoCancel(true)
             .setStyle(NotificationCompat.BigTextStyle())
             .setColor(ThemeUtils.getColorByAttr(this, R.attr.colorPrimary))

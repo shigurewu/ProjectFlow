@@ -1,5 +1,14 @@
 package com.huanchengfly.tieba.post.ui.page.user
 
+import androidx.compose.ui.graphics.graphicsLayer
+
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.style.TextAlign
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
 import androidx.compose.foundation.layout.widthIn
 
 import androidx.compose.animation.AnimatedVisibility
@@ -29,8 +38,8 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.ButtonDefaults
-import androidx.compose.material.DropdownMenuItem
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.Icon
 import androidx.compose.material.LocalContentColor
@@ -94,13 +103,12 @@ import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.theme.compose.TiebaLiteTheme
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass
-import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
+import com.huanchengfly.tieba.post.ui.page.ProvideThreadNavigator
 import com.huanchengfly.tieba.post.ui.page.user.edit.EditProfileActivity
 import com.huanchengfly.tieba.post.ui.page.user.likeforum.UserLikeForumPage
 import com.huanchengfly.tieba.post.ui.page.user.post.UserPostPage
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
-import com.huanchengfly.tieba.post.ui.widgets.compose.Button
 import com.huanchengfly.tieba.post.ui.widgets.compose.Chip
 import com.huanchengfly.tieba.post.ui.widgets.compose.ClickMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.ConfirmDialog
@@ -143,6 +151,7 @@ import kotlin.math.min
 @Destination
 @Composable
 fun UserProfilePage(
+    animatedVisibilityScope: androidx.compose.animation.AnimatedVisibilityScope,
     uid: Long,
     initialTab: String = "threads",
     navigator: DestinationsNavigator,
@@ -198,7 +207,7 @@ fun UserProfilePage(
         }
     )
 
-    ProvideNavigator(navigator = navigator) {
+    ProvideThreadNavigator(navigator, animatedVisibilityScope) {
         StateScreen(
             modifier = Modifier.fillMaxSize(),
             isEmpty = isEmpty,
@@ -409,7 +418,7 @@ private fun UserProfileToolbar(
             user.takeUnless { isSelf }?.let {
                 ClickMenu(
                     menuContent = {
-                        DropdownMenuItem(
+                        PlatformMenuItem(
                             onClick = {
                                 BlockManager.addBlockAsync(
                                     Block(
@@ -425,7 +434,7 @@ private fun UserProfileToolbar(
                         ) {
                             Text(text = stringResource(id = R.string.menu_add_user_to_black_list))
                         }
-                        DropdownMenuItem(
+                        PlatformMenuItem(
                             onClick = {
                                 BlockManager.addBlockAsync(
                                     Block(
@@ -442,7 +451,7 @@ private fun UserProfileToolbar(
                             Text(text = stringResource(id = R.string.menu_add_user_to_white_list))
                         }
                         if (account != null) {
-                            if (com.huanchengfly.tieba.post.im.PrivateMessaging.enabled) DropdownMenuItem(
+                            if (com.huanchengfly.tieba.post.im.PrivateMessaging.enabled) PlatformMenuItem(
                                 onClick = {
                                     navigator.navigate(
                                         ChatPageDestination(
@@ -455,7 +464,7 @@ private fun UserProfileToolbar(
                             ) {
                                 Text(text = stringResource(id = R.string.menu_send_chat))
                             }
-                            DropdownMenuItem(
+                            PlatformMenuItem(
                                 onClick = onSetUserBlack
                             ) {
                                 Text(text = stringResource(id = R.string.ban_interact))
@@ -549,7 +558,7 @@ private fun UserProfileContentNormal(
                             val prevHeightOffset = heightOffset
                             heightOffset = max(heightOffset + available.y, -headerHeight)
                             if (prevHeightOffset != heightOffset) {
-                                return available.copy(x = 0f)
+                                return Offset(0f, heightOffset - prevHeightOffset)
                             }
                         }
 
@@ -567,7 +576,7 @@ private fun UserProfileContentNormal(
                             val prevHeightOffset = heightOffset
                             heightOffset = min(heightOffset + available.y, 0f)
                             if (prevHeightOffset != heightOffset) {
-                                return available.copy(x = 0f)
+                                return Offset(0f, heightOffset - prevHeightOffset)
                             }
                         }
 
@@ -639,6 +648,7 @@ private fun UserProfileContentNormal(
                             ),
                         ).toImmutableList()
                     }
+                    val pagerMotion = com.huanchengfly.tieba.post.ui.theme.flow.rememberFlowPagerMotion()
                     val pagerState = rememberPagerState(
                         initialPage = pages.indexOfFirst { it.id == initialTab }.coerceAtLeast(0),
                     ) { pages.size }
@@ -646,7 +656,7 @@ private fun UserProfileContentNormal(
                     val containerHeight by remember {
                         derivedStateOf {
                             with(density) {
-                                (headerHeight + heightOffset).toDp()
+                                (headerHeight + heightOffset).coerceAtLeast(0f).toDp()
                             }
                         }
                     }
@@ -663,7 +673,9 @@ private fun UserProfileContentNormal(
                                     unbounded = true
                                 )
                                 .onSizeChanged {
+                                    val collapsed = headerHeight > 0f && heightOffset <= -headerHeight
                                     headerHeight = it.height.toFloat()
+                                    heightOffset = if (collapsed) -headerHeight else heightOffset.coerceIn(-headerHeight, 0f)
                                 }
                         ) {
                             UserProfileDetail(
@@ -696,6 +708,7 @@ private fun UserProfileContentNormal(
                     }
 
                     UserProfileTabRow(
+                        pagerMotion = pagerMotion,
                         user = user,
                         pages = pages,
                         pagerState = pagerState,
@@ -705,7 +718,7 @@ private fun UserProfileContentNormal(
                     LazyLoadHorizontalPager(
                         state = pagerState,
                         key = { pages[it].id },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = pagerMotion.alpha }
                     ) {
                         pages[it].content(user, false)
                     }
@@ -815,6 +828,7 @@ private fun UserProfileContentExpanded(
                             ),
                         ).toImmutableList()
                     }
+                    val pagerMotion = com.huanchengfly.tieba.post.ui.theme.flow.rememberFlowPagerMotion()
                     val pagerState = rememberPagerState(
                         initialPage = pages.indexOfFirst { it.id == initialTab }.coerceAtLeast(0),
                     ) { pages.size }
@@ -823,7 +837,8 @@ private fun UserProfileContentExpanded(
                         user = user,
                         modifier = Modifier
                             .weight(1f)
-                            .align(Alignment.Top),
+                            .align(Alignment.Top)
+                            .verticalScroll(rememberScrollState(), flingBehavior = platformFling()),
                         showBtn = showActionBtn,
                         isSelf = isSelf,
                         onBtnClick = {
@@ -850,6 +865,7 @@ private fun UserProfileContentExpanded(
                         modifier = Modifier.weight(2f)
                     ) {
                         UserProfileTabRow(
+                            pagerMotion = pagerMotion,
                             user = user,
                             pages = pages,
                             pagerState = pagerState,
@@ -858,7 +874,7 @@ private fun UserProfileContentExpanded(
                         LazyLoadHorizontalPager(
                             state = pagerState,
                             key = { pages[it].id },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).graphicsLayer { alpha = pagerMotion.alpha }
                         ) {
                             pages[it].content(user, true)
                         }
@@ -879,6 +895,7 @@ data class UserProfilePageData(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun UserProfileTabRow(
+    pagerMotion: com.huanchengfly.tieba.post.ui.theme.flow.FlowPagerMotion,
     user: ImmutableHolder<User>,
     pages: ImmutableList<UserProfilePageData>,
     pagerState: PagerState,
@@ -904,14 +921,14 @@ private fun UserProfileTabRow(
         backgroundColor = Color.Transparent,
         contentColor = ExtendedTheme.colors.primary,
         edgePadding = 0.dp,
-        modifier = modifier.wrapContentWidth(align = Alignment.Start),
+        modifier = modifier.fillMaxWidth().wrapContentWidth(align = Alignment.CenterHorizontally),
     ) {
         pages.fastForEachIndexed { i, pageData ->
             Tab(
                 selected = pagerState.currentPage == i,
                 onClick = {
                     coroutineScope.launch {
-                        pagerState.animateScrollToPage(i)
+                        pagerMotion.select(pagerState, i)
                     }
                 },
                 selectedContentColor = ExtendedTheme.colors.primary,
@@ -935,6 +952,12 @@ private fun ToolbarUserTitle(
     user: ImmutableHolder<User>,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        Text(StringUtil.getUsernameAnnotatedString(LocalContext.current, user.get { name },
+            user.get { nameShow }, ExtendedTheme.colors.text), modifier = modifier,
+            fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
     UserHeader(
         avatar = {
             Avatar(
@@ -967,10 +990,17 @@ private fun UserProfileDetail(
     onBtnClick: () -> Unit = {},
     onCopyIdClick: () -> Unit = {},
 ) {
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        GlassProfileDetail(user, modifier, showBtn, isSelf, onBtnClick, onCopyIdClick)
+        return
+    }
     val navigator = LocalNavigator.current
     Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = modifier
+            .clip(RoundedCornerShape(28.dp))
+            .background(ExtendedTheme.colors.card)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -982,64 +1012,28 @@ private fun UserProfileDetail(
 //                contentDescription = null,
 //                modifier = Modifier.padding(bottom = 16.dp)
 //            )
-            Box(
-                modifier = Modifier
-                    .padding(bottom = 16.dp)
-                    .size(96.dp)
-                    .clip(CircleShape)
-            ) {
-                val imageUri = StringUtil.getBigAvatarUrl(user.get { portrait })
-                NetworkImage(
-                    imageUri = imageUri,
-                    contentDescription = stringResource(id = R.string.user_portrait),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .focusable(),
-                    //构造PhotoViewData复用NetworkImage，实现头像查看和下载
-                    photoViewData = PhotoViewData(
-                        picItems = listOf(
-                            PicItem(
-                                picId = "0",
-                                picIndex = 0,
-                                url = imageUri,
-                                originUrl = imageUri,
-                                showOriginBtn = false,
-                                originSize = 960
-                            )
-                        ),
-                        index = 0,
-                    ),
-                    enablePreview = true
-                )
-            }
+            ProfilePortrait(user, Modifier.size(88.dp))
             Spacer(modifier = Modifier.weight(1f))
             if (showBtn) {
-                Button(
+                val palette = androidx.compose.material3.MaterialTheme.colorScheme
+                val active = user.get { has_concerned } == 0 || isSelf
+                androidx.compose.material3.Button(
                     onClick = onBtnClick,
-                    colors = if (user.get { has_concerned } == 0 || isSelf) {
-                        ButtonDefaults.buttonColors()
-                    } else {
-                        ButtonDefaults.outlinedButtonColors()
-                    },
-                    border = if (user.get { has_concerned } == 0 || isSelf) {
-                        null
-                    } else {
-                        ButtonDefaults.outlinedBorder
-                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = if (active) palette.primary else palette.secondaryContainer,
+                        contentColor = if (active) palette.onPrimary else palette.onSecondaryContainer
+                    ),
+                    elevation = null,
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (isSelf) {
-                            Icon(imageVector = Icons.Rounded.Edit, contentDescription = null)
-                            Text(text = stringResource(id = R.string.menu_edit_info))
-                        } else if (user.get { has_concerned } == 0) {
-                            Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
-                            Text(text = stringResource(id = R.string.button_follow))
-                        } else {
-                            Text(text = stringResource(id = R.string.button_unfollow))
-                        }
+                    val tint = androidx.compose.material3.LocalContentColor.current
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (active) Icon(if (isSelf) Icons.Rounded.Edit else Icons.Rounded.Add, null,
+                            Modifier.size(18.dp), tint = tint)
+                        androidx.compose.material3.Text(stringResource(when {
+                            isSelf -> R.string.menu_edit_info
+                            active -> R.string.button_follow
+                            else -> R.string.button_unfollow
+                        }))
                     }
                 }
             }
@@ -1051,7 +1045,7 @@ private fun UserProfileDetail(
                 user.get { nameShow },
                 LocalContentColor.current
             ),
-            style = MaterialTheme.typography.h6,
+            style = MaterialTheme.typography.h5,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             fontWeight = FontWeight.Bold
@@ -1121,45 +1115,7 @@ private fun UserProfileDetail(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        user.getNullableImmutable { bazhu_grade }
-            ?.takeIf { it.get { desc }.isNotBlank() }
-            ?.let {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Verified,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = ExtendedTheme.colors.primary,
-                    )
-                    Text(
-                        text = it.get { desc },
-                        style = MaterialTheme.typography.body2,
-                        color = ExtendedTheme.colors.primary,
-                    )
-                }
-            } ?: user.getNullableImmutable { new_god_data }
-            ?.takeIf { it.get { status } != 0 }
-            ?.let {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Verified,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = ExtendedTheme.colors.primary,
-                    )
-                    Text(
-                        text = stringResource(id = R.string.text_god_verify, it.get { field_name }),
-                        style = MaterialTheme.typography.body2,
-                        color = ExtendedTheme.colors.primary,
-                    )
-                }
-            }
+        ProfileVerification(user)
         val sexEmoji = when (user.get { sex }) {
             1 -> "♂"
             2 -> "♀"
@@ -1209,4 +1165,146 @@ private fun HorizontalDivider(modifier: Modifier = Modifier) {
             .width(1.dp)
             .then(modifier)
     )
+}
+
+@Composable
+private fun ProfilePortrait(user: ImmutableHolder<User>, modifier: Modifier) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+    ) {
+        val imageUri = StringUtil.getBigAvatarUrl(user.get { portrait })
+        NetworkImage(
+            imageUri = imageUri,
+            contentDescription = stringResource(id = R.string.user_portrait),
+            modifier = Modifier
+                .fillMaxSize()
+                .focusable(),
+            //构造PhotoViewData复用NetworkImage，实现头像查看和下载
+            photoViewData = PhotoViewData(
+                picItems = listOf(
+                    PicItem(
+                        picId = "0",
+                        picIndex = 0,
+                        url = imageUri,
+                        originUrl = imageUri,
+                        showOriginBtn = false,
+                        originSize = 960
+                    )
+                ),
+                index = 0,
+            ),
+            enablePreview = true
+        )
+    }
+}
+
+@Composable
+private fun ProfileVerification(user: ImmutableHolder<User>) {
+    user.getNullableImmutable { bazhu_grade }
+        ?.takeIf { it.get { desc }.isNotBlank() }
+        ?.let {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Verified,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = ExtendedTheme.colors.primary,
+                )
+                Text(
+                    text = it.get { desc },
+                    style = MaterialTheme.typography.body2,
+                    color = ExtendedTheme.colors.primary,
+                )
+            }
+        } ?: user.getNullableImmutable { new_god_data }
+        ?.takeIf { it.get { status } != 0 }
+        ?.let {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Verified,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = ExtendedTheme.colors.primary,
+                )
+                Text(
+                    text = stringResource(id = R.string.text_god_verify, it.get { field_name }),
+                    style = MaterialTheme.typography.body2,
+                    color = ExtendedTheme.colors.primary,
+                )
+            }
+        }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GlassProfileDetail(
+    user: ImmutableHolder<User>, modifier: Modifier, showBtn: Boolean, self: Boolean,
+    action: () -> Unit, copyId: () -> Unit
+) {
+    val palette = ExtendedTheme.colors
+    val navigator = LocalNavigator.current
+    val following = !self && user.get { has_concerned } != 0
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ProfilePortrait(user, Modifier.size(82.dp))
+        Text(StringUtil.getUsernameAnnotatedString(LocalContext.current, user.get { name },
+            user.get { nameShow }, palette.text), fontSize = 24.sp, lineHeight = 29.sp,
+            fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center,
+            overflow = TextOverflow.Ellipsis, color = palette.text)
+        ProfileVerification(user)
+        Text(user.get { intro }.ifBlank { stringResource(R.string.tip_no_intro) },
+            fontSize = 15.sp, lineHeight = 20.sp, color = palette.textSecondary,
+            textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        val sex = when (user.get { sex }) { 1 -> "♂"; 2 -> "♀"; else -> "?" }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.clip(CircleShape).clickable(onClick = copyId).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.text_profile_user_id, user.get { tieba_uid }),
+                    color = palette.primary, fontSize = 13.sp)
+                Icon(Icons.Outlined.ContentCopy, null, Modifier.size(13.dp), tint = palette.primary)
+            }
+            Text(sex, color = palette.textSecondary, fontSize = 13.sp)
+            if (user.get { ip_address }.isNotBlank()) Text(
+                stringResource(R.string.text_profile_ip_location, user.get { ip_address }),
+                color = palette.textSecondary, fontSize = 13.sp)
+            Text(stringResource(R.string.text_profile_tb_age, user.get { tb_age }),
+                color = palette.textSecondary, fontSize = 13.sp)
+        }
+        Row(Modifier.widthIn(max = 380.dp).fillMaxWidth()) {
+            val counts = listOf(user.get { concern_num }.getShortNumString(),
+                user.get { fans_num }.getShortNumString(), user.get { total_agree_num }.getShortNumString())
+            listOf(R.string.text_stat_follow, R.string.text_stat_fans, R.string.text_stat_agrees).forEachIndexed { index, label ->
+                val link = if (index == 2) Modifier else Modifier.clip(CircleShape).clickable {
+                    navigator.navigate(FollowListPageDestination(uid = user.get { id }, fans = index == 1))
+                }
+                Column(Modifier.weight(1f).then(link).heightIn(min = 52.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text(counts[index], fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = palette.text)
+                    Text(stringResource(label), fontSize = 13.sp, color = palette.textSecondary)
+                }
+            }
+        }
+        if (showBtn) {
+            val label = when {
+                self -> R.string.menu_edit_info
+                following -> R.string.button_unfollow
+                else -> R.string.button_follow
+            }
+            Box(Modifier.widthIn(min = 132.dp).heightIn(min = 44.dp).clip(CircleShape)
+                .background(if (following || self) palette.chip else palette.primary)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = action)
+                .padding(horizontal = 22.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(label), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (following || self) palette.primary else palette.onPrimary)
+            }
+        }
+    }
 }

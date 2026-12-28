@@ -26,25 +26,30 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 @Destination
 @Composable
 fun ConversationsPage(navigator: DestinationsNavigator, folded: Boolean = false) {
-    if (!com.huanchengfly.tieba.post.im.PrivateMessaging.enabled) {
-        Text("私信功能暂未开放"); return
-    }
-    val uid = AccountUtil.LocalAccount.current?.uid.orEmpty()
-    val status by ImManager.imStatus.collectAsState()
     ProvideNavigator(navigator) {
-        MyScaffold(topBar = {
+        MyScaffold(backgroundColor = androidx.compose.material3.MaterialTheme.colorScheme.surface, topBar = {
             TitleCentredToolbar(
                 title = { Text(if (folded) "折叠消息" else stringResource(R.string.title_chat)) },
                 navigationIcon = { BackNavigationIcon { navigator.navigateUp() } }
             )
         }) { padding ->
+            if (!com.huanchengfly.tieba.post.im.PrivateMessaging.enabled) {
+                com.huanchengfly.tieba.post.ui.widgets.compose.EmptyState(
+                    title = "\u79c1\u4fe1\u529f\u80fd\u6682\u672a\u5f00\u653e",
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    illustration = com.huanchengfly.tieba.post.ui.widgets.compose.EmptyIllustration.Messages,
+                )
+                return@MyScaffold
+            }
+            val uid = AccountUtil.LocalAccount.current?.uid.orEmpty()
+            val status by ImManager.imStatus.collectAsState()
             Column(Modifier.fillMaxSize().padding(padding)) {
                 if (uid.isNotBlank() && status != ImStatus.Ready) {
-                    Text(when {
+                    ChatNotice(when {
                         status is ImStatus.Connecting -> "正在连接私信…"
                         status is ImStatus.Error -> "私信连接暂不可用，正在重连"
                         else -> "等待网络连接…"
-                    }, modifier = Modifier.padding(16.dp))
+                    }, busy = status is ImStatus.Connecting)
                 }
                 Box(Modifier.weight(1f)) { ChatListPage(folded = folded) }
             }

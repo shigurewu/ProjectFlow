@@ -1,5 +1,9 @@
 package com.huanchengfly.tieba.post.ui.page.forum.generaltablist
 
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
+import com.huanchengfly.tieba.post.ui.page.forum.ForumPinnedRow
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,17 +48,17 @@ import com.huanchengfly.tieba.post.arch.onEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass
 import com.huanchengfly.tieba.post.ui.models.ThreadItemData
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.widgets.compose.BlockTip
-import com.huanchengfly.tieba.post.ui.widgets.compose.PullRefreshLogoIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowRefreshBox
 import com.huanchengfly.tieba.post.ui.widgets.compose.BlockableContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.Chip
 import com.huanchengfly.tieba.post.ui.widgets.compose.FeedCard
+import com.huanchengfly.tieba.post.ui.widgets.compose.sharedThreadBounds
 import com.huanchengfly.tieba.post.ui.widgets.compose.feedCardListSpacing
 import com.huanchengfly.tieba.post.ui.widgets.compose.debounceClickable
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
@@ -163,7 +168,7 @@ fun GeneralTabListPage(
             )
         }
     )
-    Box(
+    FlowRefreshBox(pullRefreshState, isRefreshing,
         modifier = Modifier
             .fillMaxSize()
             .pullRefresh(pullRefreshState)
@@ -173,6 +178,7 @@ fun GeneralTabListPage(
         ) {
             if (navTabInfo.sub_tab_list.isNotEmpty()) {
                 LazyRow(
+                    flingBehavior = platformFling(),
                     modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -245,13 +251,6 @@ fun GeneralTabListPage(
             }
         }
 
-        PullRefreshLogoIndicator(
-            refreshing = isRefreshing,
-            state = pullRefreshState,
-            modifier = Modifier.align(Alignment.TopCenter),
-            backgroundColor = ExtendedTheme.colors.pullRefreshIndicator,
-            contentColor = ExtendedTheme.colors.onPrimary,
-        )
     }
 }
 
@@ -264,26 +263,7 @@ private fun TopThreadItem(
     modifier: Modifier = Modifier,
     type: String = stringResource(id = R.string.content_top),
 ) {
-    Row(
-        modifier = modifier
-            .debounceClickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Chip(
-            text = type,
-            shape = RoundedCornerShape(3.dp)
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.subtitle2,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-            fontSize = 15.sp
-        )
-    }
+    ForumPinnedRow(title, type, onClick, modifier)
 }
 
 @Composable
@@ -348,6 +328,10 @@ private fun ThreadList(
                     } else {
                         FeedCard(
                             item = holder,
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp)
+                                .sharedThreadBounds(item.id)
+                                .clip(com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowListLayout.current.cardShape),
                             onClick = onItemClicked,
                             onClickReply = onItemReplyClicked,
                             onAgree = onAgree,

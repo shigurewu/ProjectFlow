@@ -36,20 +36,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.PullToRefreshDefaults.Load
 fun PullToRefreshLayout(
     refreshing: Boolean,
     onRefresh: () -> Unit,
-    indicator: @Composable BoxScope.(isRefreshing: Boolean, willLoad: Boolean) -> Unit = { isRefreshing, willLoad ->
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-        ) {
-            Text(
-                text = if (isRefreshing || willLoad)
-                    stringResource(id = R.string.release_to_refresh)
-                else stringResource(id = R.string.pull_down_to_refresh),
-                modifier = Modifier.align(Alignment.Center),
-                style = MaterialTheme.typography.caption,
-            )
-        }
-    },
+    indicator: (@Composable BoxScope.(isRefreshing: Boolean, willLoad: Boolean) -> Unit)? = null,
     refreshDistance: Dp = PullToRefreshDefaults.RefreshDistance,
     refreshingOffset: Dp = PullToRefreshDefaults.RefreshingOffset,
     threshold: Float = 0.75f,
@@ -60,10 +47,10 @@ fun PullToRefreshLayout(
 
     val curThreshold by rememberUpdatedState(newValue = threshold)
 
-    val refreshDistancePx = remember(refreshDistance) {
+    val refreshDistancePx = remember(refreshDistance, density) {
         with(density) { refreshDistance.toPx() }
     }
-    val refreshingOffsetPx = remember(refreshingOffset) {
+    val refreshingOffsetPx = remember(refreshingOffset, density) {
         with(density) { refreshingOffset.toPx() }
     }
 
@@ -84,7 +71,7 @@ fun PullToRefreshLayout(
     Box {
         Box(
             modifier = Modifier
-                .nestedScroll(swipeableState.LoadPreUpPostDownNestedScrollConnection)
+                .then(if (enabled) Modifier.nestedScroll(swipeableState.LoadPreUpPostDownNestedScrollConnection) else Modifier)
                 .swipeable(
                     state = swipeableState,
                     anchors = mapOf(
@@ -114,7 +101,9 @@ fun PullToRefreshLayout(
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
-            indicator(refreshing, swipeableState.targetValue)
+            if (indicator != null) indicator(refreshing, swipeableState.targetValue)
+            else FlowRefreshMark(layoutOffsetY / (2f * refreshDistancePx * curThreshold), refreshing,
+                Modifier)
         }
     }
 }

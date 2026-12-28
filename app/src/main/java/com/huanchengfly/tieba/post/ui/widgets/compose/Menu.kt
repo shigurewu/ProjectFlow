@@ -3,7 +3,6 @@ package com.huanchengfly.tieba.post.ui.widgets.compose
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -11,8 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.DropdownMenu
-import androidx.compose.material.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -31,7 +28,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.theme.compose.menuBackground
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -52,7 +48,7 @@ fun ClickMenu(
     menuContent: @Composable MenuScope.() -> Unit,
     modifier: Modifier = Modifier,
     menuState: MenuState = rememberMenuState(),
-    menuShape: Shape = RoundedCornerShape(14.dp),
+    menuShape: Shape = com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.item,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     indication: Indication? = LocalIndication.current,
     triggerShape: Shape? = null,
@@ -62,16 +58,7 @@ fun ClickMenu(
     val menuScope = MenuScope(menuState, onDismiss)
     var lastClickTime by remember { mutableLongStateOf(0L) }
     val clickableInterval = 500L
-    LaunchedEffect(key1 = null) {
-        launch {
-            interactionSource.interactions
-                .filterIsInstance<PressInteraction.Press>()
-                .collect {
-                    menuState.offset = it.pressPosition
-                }
-        }
-    }
-    Box {
+    Box(modifier) {
         val triggerModifier = if (triggerShape != null) Modifier.clip(triggerShape) else Modifier
         Box(
             modifier = triggerModifier
@@ -89,26 +76,11 @@ fun ClickMenu(
         ) {
             content()
         }
-        Box(
-            modifier = Modifier
-                .clip(menuShape)
-                .offset {
-                    IntOffset(
-                        menuState.offset.x.roundToInt(),
-                        menuState.offset.y.roundToInt()
-                    )
-                }
-        ) {
-            DropdownMenu(
-                expanded = menuState.expanded,
-                onDismissRequest = { menuScope.dismiss() },
-                modifier = Modifier.background(color = ExtendedTheme.colors.menuBackground)
-            ) {
-                ProvideContentColor(color = ExtendedTheme.colors.text) {
-                    menuScope.menuContent()
-                }
-            }
-        }
+        PlatformDropdownMenu(
+            expanded = menuState.expanded,
+            onDismissRequest = { menuScope.dismiss() },
+            shape = menuShape
+        ) { menuScope.menuContent() }
     }
 }
 
@@ -127,12 +99,12 @@ fun LongClickMenu(
 ) {
     var lastClickTime by remember { mutableLongStateOf(0L) }
     val clickableInterval = 500L
-    LaunchedEffect(Unit) {
+    LaunchedEffect(interactionSource, menuState) {
         launch {
             interactionSource.interactions
                 .filterIsInstance<PressInteraction.Press>()
                 .collect {
-                    menuState.offset = it.pressPosition
+                    menuState.offset = if (it.pressPosition.x.isFinite() && it.pressPosition.y.isFinite()) it.pressPosition else Offset.Zero
                 }
         }
     }
@@ -164,10 +136,9 @@ fun LongClickMenu(
                     )
                 }
         ) {
-            DropdownMenu(
+            PlatformDropdownMenu(
                 expanded = menuState.expanded,
-                onDismissRequest = { menuState.expanded = false },
-                modifier = Modifier.background(color = ExtendedTheme.colors.menuBackground)
+                onDismissRequest = { menuState.expanded = false }
             ) {
                 ProvideContentColor(color = ExtendedTheme.colors.text) {
                     menuContent()

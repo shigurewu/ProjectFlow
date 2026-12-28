@@ -1,5 +1,6 @@
 package com.huanchengfly.tieba.post.utils
 
+import com.huanchengfly.tieba.post.ui.widgets.compose.showActivityPrompt
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -237,14 +238,10 @@ fun showErrorSnackBar(view: View, throwable: Throwable) {
     )
         .setAction(R.string.button_detail) {
             val stackTrace = throwable.stackTraceToString()
-            DialogUtil.build(view.context)
-                .setTitle(R.string.title_dialog_error_detail)
-                .setMessage(stackTrace)
-                .setPositiveButton(R.string.button_copy_detail) { _, _ ->
-                    TiebaUtil.copyText(view.context, stackTrace)
-                }
-                .setNegativeButton(R.string.btn_close, null)
-                .show()
+            view.context.showActivityPrompt(
+                view.context.getString(R.string.title_dialog_error_detail), stackTrace,
+                R.string.button_copy_detail, R.string.btn_close
+            ) { TiebaUtil.copyText(view.context, stackTrace) }
         }
         .show()
 }

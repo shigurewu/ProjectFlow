@@ -1,4 +1,4 @@
-﻿import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
 // 读取 application.properties
@@ -7,7 +7,8 @@ val appProperties = Properties().apply {
 }
 
 // 读取 keystore.properties（如果存在）
-val keystorePropertiesFile = file("${rootProject.projectDir}/keystore.properties")
+val signingDir = providers.gradleProperty("fluxSigningDir").orNull?.let { rootProject.file(it) } ?: rootDir
+val keystorePropertiesFile = signingDir.resolve("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
         keystorePropertiesFile.inputStream().use { load(it) }
@@ -90,7 +91,7 @@ android {
         val keystoreFile = keystoreProperties.getProperty("keystore.file", "")
         if (keystoreFile.isNotBlank()) {
             create("config") {
-                storeFile = file(File(rootDir, keystoreFile))
+                storeFile = signingDir.resolve(keystoreFile)
                 storePassword = keystoreProperties.getProperty("keystore.password")
                 keyAlias = keystoreProperties.getProperty("keystore.key.alias")
                 keyPassword = keystoreProperties.getProperty("keystore.key.password")
@@ -150,7 +151,7 @@ androidComponents {
     onVariants { variant ->
         variant.outputs.forEach { output ->
             output.outputFileName.set(
-                "Flux-v${applicationVersionName}.apk"
+                "ProjectFlow-v${applicationVersionName}.apk"
             )
         }
     }
@@ -171,7 +172,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
 
     // 悬浮底栏毛玻璃
-    implementation(libs.miuix.blur)
+    implementation(libs.kyant.backdrop)
+    implementation(libs.kyant.shapes)
 
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.ui)

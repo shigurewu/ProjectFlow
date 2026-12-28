@@ -1,8 +1,15 @@
 package com.huanchengfly.tieba.post.ui.page.chat
 
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.designsystem.glass.GlassComposer
+import com.huanchengfly.tieba.post.ui.theme.flow.GlassSymbols
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.SentimentSatisfied
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -12,7 +19,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.huanchengfly.tieba.post.ui.page.reply.ClassicEmoticonGrid
-import com.huanchengfly.tieba.post.ui.widgets.compose.EmoticonText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,17 +31,17 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformInlineAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,7 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -65,15 +70,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.github.panpf.sketch.compose.AsyncImage
 import com.huanchengfly.tieba.post.R
-import com.huanchengfly.tieba.post.models.database.ImMessage
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
-import com.huanchengfly.tieba.post.utils.StringUtil.getAvatarUrl
 import com.ramcosta.composedestinations.annotation.DeepLink
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -130,7 +132,7 @@ fun ChatPage(
     val displayPortrait = uiState.session?.peerPortrait?.ifEmpty { peerPortrait } ?: peerPortrait
 
     MyScaffold(
-        backgroundColor = Color.Transparent,
+        backgroundColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,
         topBar = {
             TitleCentredToolbar(
                 title = {
@@ -158,10 +160,14 @@ fun ChatPage(
             if (com.huanchengfly.tieba.post.im.PrivateMessaging.historyEnabled) {
                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
+                    PlatformInlineAction(
                         enabled = uid.isNotBlank() && !uiState.syncingHistory && uiState.historyHasMore,
                         onClick = { chatViewModel.send(ChatUiIntent.SyncHistory(peerUid, displayName, displayPortrait)) },
                     ) {
+                        if (uiState.syncingHistory) {
+                            com.huanchengfly.tieba.post.ui.widgets.compose.PlatformLoading(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
                         Text(when {
                             uiState.syncingHistory -> "正在同步…"
                             !uiState.historyHasMore -> "暂无更多历史"
@@ -171,36 +177,36 @@ fun ChatPage(
                     }
                 }
                 if (uiState.historyFeedback.isNotEmpty()) {
-                    Text(uiState.historyFeedback, color = ExtendedTheme.colors.textSecondary,
-                        fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    ChatNotice(uiState.historyFeedback)
                 }
             }
             if (status != ImStatus.Ready || uid.isBlank()) {
-                Text(
+                ChatNotice(
                     text = when {
                         uid.isBlank() -> "登录后即可发送私信"
                         status is ImStatus.Error -> "私信暂不可用：" + ((status as ImStatus.Error).throwable.message ?: "正在重连")
                         status is ImStatus.Connecting -> "正在连接私信…"
                         else -> "等待网络连接…"
                     },
-                    color = ExtendedTheme.colors.textSecondary, fontSize = 12.sp,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                    busy = uid.isNotBlank() && status is ImStatus.Connecting
                 )
             }
             if (uiState.messages.isEmpty()) {
                 Text("暂无消息，试试发送文字或表情", color = ExtendedTheme.colors.textSecondary,
                     fontSize = 12.sp, modifier = Modifier.padding(16.dp))
             }
+            val zone = remember { java.util.TimeZone.getDefault() }
             LazyColumn(
+                flingBehavior = platformFling(),
                 state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(uiState.messages, key = { "${it.peerUid}-${it.msgId}" }) { message ->
+                itemsIndexed(uiState.messages, key = { _, item -> "${item.peerUid}-${item.msgId}" }) { index, message ->
                     ChatMessageItem(
+                        layout = messageLayout(uiState.messages, index, zone),
                         message = message,
                         peerName = displayName,
                         peerPortrait = displayPortrait,
@@ -225,46 +231,6 @@ fun ChatPage(
 }
 
 @Composable
-private fun ChatMessageItem(message: ImMessage, peerName: String, peerPortrait: String) {
-    val isMine = message.isMine
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start,
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        if (!isMine && peerPortrait.isNotEmpty()) {
-            AsyncImage(
-                imageUri = getAvatarUrl(peerPortrait),
-                contentDescription = peerName,
-                modifier = Modifier
-                    .padding(end = 8.dp)
-                    .size(32.dp)
-                    .clip(CircleShape),
-            )
-        }
-        EmoticonText(
-            text = message.content,
-            fontSize = 15.sp,
-            lineHeight = 21.sp,
-            memeStickerSize = false,
-            modifier = Modifier
-                .widthIn(max = 260.dp)
-                .clip(
-                    RoundedCornerShape(
-                        topStart = if (isMine) 16.dp else 4.dp,
-                        topEnd = 16.dp,
-                        bottomStart = 16.dp,
-                        bottomEnd = if (isMine) 4.dp else 16.dp,
-                    )
-                )
-                .background(if (isMine && ExtendedTheme.colors.primaryContainer != Color.Unspecified) ExtendedTheme.colors.primaryContainer else ExtendedTheme.colors.chip)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            color = if (isMine && ExtendedTheme.colors.onPrimaryContainer != Color.Unspecified) ExtendedTheme.colors.onPrimaryContainer else ExtendedTheme.colors.text,
-        )
-    }
-}
-
-@Composable
 private fun ChatInputBar(
     value: String,
     draftKey: String,
@@ -282,44 +248,42 @@ private fun ChatInputBar(
         if (fieldValue.text != value) fieldValue = TextFieldValue(value, TextRange(value.length))
     }
     BackHandler(showEmoticons) { showEmoticons = false }
-    Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val barColors = androidx.compose.material3.MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().then(if (glass) Modifier else Modifier.background(barColors.surfaceContainer))
+        .navigationBarsPadding()) {
+        val editor: @Composable () -> Unit = {
             BasicTextField(
                 value = fieldValue,
                 enabled = enabled,
                 onValueChange = { fieldValue = it; onValueChange(it.text) },
                 modifier = Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .focusRequester(focusRequester)
                     .onFocusChanged { if (it.isFocused) showEmoticons = false }
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(ExtendedTheme.colors.chip)
+                    .then(if (glass) Modifier else Modifier.clip(RoundedCornerShape(24.dp)).background(barColors.surfaceContainerHighest))
                     .padding(horizontal = 14.dp, vertical = 9.dp),
                 textStyle = TextStyle(
-                    fontSize = 15.sp,
-                    color = ExtendedTheme.colors.text,
+                    fontSize = if (glass) 17.sp else 15.sp,
+                    color = barColors.onSurface,
                 ),
-                cursorBrush = SolidColor(ExtendedTheme.colors.primary),
+                cursorBrush = SolidColor(barColors.primary),
                 maxLines = 4,
                 decorationBox = { innerTextField ->
                     Box {
                         if (value.isEmpty()) {
                             Text(
                                 text = stringResource(id = R.string.chat_input_hint),
-                                fontSize = 15.sp,
-                                color = ExtendedTheme.colors.textSecondary,
+                                fontSize = if (glass) 17.sp else 15.sp,
+                                color = barColors.onSurfaceVariant,
                             )
                         }
                         innerTextField()
                     }
                 },
             )
+        }
+        val emoji: @Composable () -> Unit = {
             IconButton(enabled = enabled, onClick = {
                 if (showEmoticons) {
                     showEmoticons = false
@@ -331,22 +295,46 @@ private fun ChatInputBar(
                     showEmoticons = true
                 }
             }) {
-                Icon(Icons.Rounded.SentimentSatisfied, contentDescription = "选择表情", tint = ExtendedTheme.colors.primary)
+                Icon(when {
+                    glass && showEmoticons -> GlassSymbols.keyboard()
+                    glass -> GlassSymbols.smile()
+                    showEmoticons -> Icons.Rounded.Keyboard
+                    else -> Icons.Rounded.SentimentSatisfied
+                },
+                    contentDescription = androidx.compose.ui.res.stringResource(if (showEmoticons)
+                        com.huanchengfly.tieba.post.R.string.flow_show_keyboard else com.huanchengfly.tieba.post.R.string.insert_emotions),
+                    tint = barColors.onSurfaceVariant)
             }
-            IconButton(onClick = onSend, enabled = enabled && canSend && value.isNotBlank()) {
+        }
+        if (glass) {
+            GlassComposer(
+                modifier = Modifier,
+                canSend = enabled && canSend && value.isNotBlank(),
+                sendLabel = stringResource(R.string.chat_btn_send_desc),
+                onSend = onSend, leading = emoji, editor = editor,
+            )
+        } else {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) { editor() }
+                emoji()
+            androidx.compose.material3.FilledIconButton(onClick = onSend, enabled = enabled && canSend && value.isNotBlank()) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Send,
                     contentDescription = stringResource(id = R.string.chat_btn_send_desc),
-                    tint = if (value.isBlank()) {
-                        ExtendedTheme.colors.textDisabled
-                    } else {
-                        ExtendedTheme.colors.primary
-                    },
                 )
+            }
             }
         }
         if (showEmoticons && enabled) {
-            Box(Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(horizontal = 8.dp)) {
+            val panelShape = if (glass) com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes.group
+                else com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.item
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+                    .heightIn(max = 220.dp).clip(panelShape)
+                    .background(if (glass) barColors.surface else barColors.surfaceContainerHigh)
+                    .padding(horizontal = 8.dp),
+            ) {
                 ClassicEmoticonGrid { emoticon ->
                     val draft = insertChatEmoticon(fieldValue.text, fieldValue.selection.start, fieldValue.selection.end, emoticon.name)
                     fieldValue = TextFieldValue(draft.text, TextRange(draft.cursor))

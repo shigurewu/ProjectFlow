@@ -1,5 +1,12 @@
 package com.huanchengfly.tieba.post.ui.page.forum
 
+import com.huanchengfly.tieba.post.ui.widgets.compose.MenuLabel
+
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
+import androidx.compose.foundation.background
+
 import com.huanchengfly.tieba.post.utils.localDataOwner
 import android.content.Context
 import android.content.Intent
@@ -29,9 +36,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ButtonDefaults
-import androidx.compose.material.DropdownMenuItem
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
 import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.FloatingActionButton
+import com.huanchengfly.tieba.post.ui.page.main.PixelShortcut
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.LinearProgressIndicator
@@ -60,6 +67,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import com.huanchengfly.tieba.post.ui.theme.flow.rememberFlowPagerMotion
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -100,7 +109,7 @@ import com.huanchengfly.tieba.post.models.database.History
 import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
-import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
+import com.huanchengfly.tieba.post.ui.page.ProvideThreadNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumDetailPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumSearchPostPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ReplyPageDestination
@@ -210,7 +219,7 @@ private fun ForumHeaderPlaceholder(
             ) {
                 Text(
                     text = stringResource(id = R.string.title_forum, forumName),
-                    style = MaterialTheme.typography.h6,
+                    style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -218,7 +227,7 @@ private fun ForumHeaderPlaceholder(
             if (LocalAccount.current != null) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(100))
+                        .clip(com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.pill)
                         .placeholder(
                             visible = true,
                             color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f),
@@ -241,122 +250,79 @@ private fun ForumHeader(
     modifier: Modifier = Modifier,
 ) {
     val (forum) = forumInfoImmutableHolder
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Avatar(
-                data = forum.avatar,
-                size = Sizes.Large,
-                contentDescription = null
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val title = stringResource(R.string.title_forum, forum.name)
+    val stats = listOfNotNull(
+        if (forum.member_num > 0) stringResource(R.string.text_stat_follow) + " " + forum.member_num.getShortNumString() else null,
+        if (forum.thread_num > 0) stringResource(R.string.text_stat_threads) + " " + forum.thread_num.getShortNumString() else null
+    ).joinToString("  \u00b7  ")
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val membership: @Composable () -> Unit = {
+        if (forum.is_like == 1) {
+            LinearProgressIndicator(
+                progress = (forum.cur_score.toFloat() / max(1f, forum.levelup_score.toFloat())).coerceIn(0f, 1f),
+                modifier = Modifier.fillMaxWidth().clip(CircleShape).height(if (glass) 4.dp else 8.dp),
+                color = colors.primary, backgroundColor = colors.surfaceContainerHighest
             )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.debounceClickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onOpenForumInfo
-                    )
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.title_forum, forum.name),
-                        style = MaterialTheme.typography.h6,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-//                    Icon(
-//                        imageVector = Icons.Rounded.KeyboardArrowRight,
-//                        contentDescription = null,
-//                        modifier = Modifier.size(16.dp)
-//                    )
-                }
-                AnimatedVisibility(visible = forum.is_like == 1) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        LinearProgressIndicator(
-                            progress = max(
-                                0F,
-                                min(
-                                    1F,
-                                    forum.cur_score * 1.0F / (max(1.0F, forum.levelup_score * 1.0F))
-                                )
-                            ),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100))
-                                .height(8.dp),
-                            color = ExtendedTheme.colors.primary,
-                            backgroundColor = ExtendedTheme.colors.primary.copy(alpha = 0.25f)
-                        )
-                        Text(
-                            text = stringResource(
-                                id = R.string.tip_forum_header_liked,
-                                forum.user_level.toString(),
-                                forum.level_name
-                            ),
-                            style = MaterialTheme.typography.caption,
-                            color = ExtendedTheme.colors.textSecondary,
-                            fontSize = 10.sp,
-                        )
-                    }
-                }
+            Text(stringResource(R.string.tip_forum_header_liked, forum.user_level.toString(), forum.level_name),
+                fontSize = 12.sp, color = colors.onSurfaceVariant)
+        }
+    }
+    val follow: @Composable () -> Unit = {
+        if (LocalAccount.current != null) {
+            val signed = forum.is_like == 1 && forum.sign_in_info?.user_info?.is_sign_in == 1
+            val label = when {
+                forum.is_like != 1 -> stringResource(R.string.button_follow)
+                signed -> stringResource(R.string.button_signed_in, forum.sign_in_info?.user_info?.cont_sign_num ?: 0)
+                else -> stringResource(R.string.button_sign_in)
             }
-            val btnEnabled =
-                (forum.is_like != 1) || (forum.sign_in_info?.user_info?.is_sign_in != 1)
-            if (LocalAccount.current != null) {
-                Button(
-                    onClick = onBtnClick,
-                    elevation = null,
-                    shape = RoundedCornerShape(100),
-                    colors = ButtonDefaults.buttonColors(
-                        backgroundColor = ExtendedTheme.colors.primary,
-                        contentColor = ExtendedTheme.colors.onAccent
-                    ),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                    enabled = btnEnabled
-                ) {
-                    val text = when {
-                        forum.is_like != 1 -> stringResource(id = R.string.button_follow)
-                        forum.sign_in_info?.user_info?.is_sign_in == 1 -> stringResource(
-                            id = R.string.button_signed_in,
-                            forum.sign_in_info.user_info.cont_sign_num
-                        )
-
-                        else -> stringResource(id = R.string.button_sign_in)
-                    }
-                    Text(text = text, fontSize = 13.sp)
+            if (glass) {
+                Button(onClick = onBtnClick, enabled = !signed, shape = CircleShape, elevation = null,
+                    colors = ButtonDefaults.buttonColors(backgroundColor = colors.primary, contentColor = colors.onPrimary),
+                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 6.dp)) {
+                    Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                }
+            } else {
+                androidx.compose.material3.FilledTonalButton(onClick = onBtnClick, enabled = !signed) {
+                    androidx.compose.material3.Text(label)
                 }
             }
         }
-//        Row(
-//            modifier = Modifier
-//                .clip(RoundedCornerShape(8.dp))
-//                .background(color = ExtendedTheme.colors.chip)
-//                .padding(vertical = 20.dp),
-//            verticalAlignment = Alignment.CenterVertically,
-//        ) {
-//            StatCardItem(
-//                statNum = forum.member_num,
-//                statText = stringResource(id = R.string.text_stat_follow)
-//            )
-//            HorizontalDivider(color = Color(if (ExtendedTheme.colors.isNightMode) 0xFF808080 else 0xFFDEDEDE))
-//            StatCardItem(
-//                statNum = forum.thread_num,
-//                statText = stringResource(id = R.string.text_stat_threads)
-//            )
-//            HorizontalDivider(color = Color(if (ExtendedTheme.colors.isNightMode) 0xFF808080 else 0xFFDEDEDE))
-//            StatCardItem(
-//                statNum = forum.post_num,
-//                statText = stringResource(id = R.string.title_stat_posts_num)
-//            )
-//        }
+    }
+    if (glass) {
+        Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.clip(FlowGlassShapes.panel).debounceClickable(onClick = onOpenForumInfo)
+                .padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Avatar(data = forum.avatar, size = 56.dp, contentDescription = null)
+                Text(title, color = colors.onSurface, fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (stats.isNotEmpty()) Text(stats, fontSize = 13.sp, color = colors.onSurfaceVariant)
+            }
+            if (forum.is_like == 1) {
+                Column(Modifier.fillMaxWidth(0.6f), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) { membership() }
+            }
+            follow()
+        }
+    } else {
+        Row(modifier.fillMaxWidth().clip(com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.panel)
+            .background(colors.surfaceContainer).padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).clip(com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.item)
+                .debounceClickable(onClick = onOpenForumInfo),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(data = forum.avatar, size = Sizes.Large, contentDescription = null)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                        color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (stats.isNotEmpty()) Text(stats, fontSize = 12.sp, color = colors.onSurfaceVariant)
+                    membership()
+                }
+            }
+            follow()
+        }
     }
 }
 
@@ -393,6 +359,7 @@ private suspend fun sendToDesktop(
 )
 @Composable
 fun ForumPage(
+    animatedVisibilityScope: androidx.compose.animation.AnimatedVisibilityScope,
     forumName: String,
     viewModel: ForumViewModel = pageViewModel(),
     navigator: DestinationsNavigator
@@ -471,9 +438,16 @@ fun ForumPage(
         prop1 = ForumUiState::navTabInfo,
         initial = null
     )
-    val generalTabs by remember {
+    val builtInTabLabels = setOf(
+        stringResource(R.string.tab_forum_latest),
+        stringResource(R.string.tab_forum_hot),
+        stringResource(R.string.tab_forum_good),
+    )
+    val generalTabs by remember(builtInTabLabels) {
         derivedStateOf {
-            navTabInfo?.tab?.filter { it.isGeneralTab == 1 }?.filter { it.tabType == TAB_TYPE_GENERAL } ?: emptyList()
+            navTabInfo?.tab.orEmpty()
+                .filter { it.isGeneralTab == 1 && it.tabType == TAB_TYPE_GENERAL && it.tabName.trim() !in builtInTabLabels }
+                .distinctBy { it.tabName.trim() }
         }
     }
 
@@ -502,6 +476,7 @@ fun ForumPage(
             }
         )
     }
+    val pagerMotion = rememberFlowPagerMotion()
     val pagerState = rememberPagerState(
         initialPage = initialTab,
         pageCount = { totalPageCount }
@@ -539,6 +514,7 @@ fun ForumPage(
     val density = LocalDensity.current
 
     var heightOffset by rememberSaveable { mutableFloatStateOf(0f) }
+    var tabsHeight by remember { mutableFloatStateOf(0f) }
     var headerHeight by rememberSaveable {
         mutableFloatStateOf(
             with(density) {
@@ -590,12 +566,13 @@ fun ForumPage(
         }
     }
 
-    if (account != null && forumInfo != null) {
+    val followedForumId = forumInfo?.takeIf { it.get { is_like } == 1 }?.get { id }
+    if (account != null && followedForumId != null) {
         ConfirmDialog(
             dialogState = unlikeDialogState,
             onConfirm = {
                 viewModel.send(
-                    ForumUiIntent.Unlike(forumInfo!!.get { id }, forumName, tbs ?: account.tbs)
+                    ForumUiIntent.Unlike(followedForumId, forumName, tbs ?: account.tbs)
                 )
             },
             title = {
@@ -649,7 +626,7 @@ fun ForumPage(
         } else context.toastShort(R.string.toast_add_thread_failed)
     }
 
-    ProvideNavigator(navigator = navigator) {
+    ProvideThreadNavigator(navigator, animatedVisibilityScope) {
         StateScreen(
             modifier = Modifier.fillMaxSize(),
             isEmpty = forumInfo == null,
@@ -667,6 +644,67 @@ fun ForumPage(
                 LoadingPlaceholder(forumName)
             }
         ) {
+            val glassForum = LocalFlowDesign.current == FlowDesign.Glass
+            val shortcut = context.appPreferences.forumFabFunction
+            val shortcutLabel = stringResource(when (shortcut) {
+                "refresh" -> R.string.btn_refresh
+                "back_to_top" -> R.string.btn_back_to_top
+                else -> R.string.title_thread
+            })
+            val shortcutIcon = when (shortcut) {
+                "refresh" -> Icons.Rounded.Refresh
+                "back_to_top" -> Icons.Rounded.VerticalAlignTop
+                else -> Icons.Rounded.Add
+            }
+            val runShortcut: () -> Unit = {
+                when (shortcut) {
+                    "refresh" -> {
+                        coroutineScope.launch {
+                            if (currentPage >= generalStart) {
+                                emitGlobalEvent(GeneralTabListUiEvent.BackToTop)
+                                emitGlobalEvent(GeneralTabListUiEvent.Refresh())
+                            } else {
+                                emitGlobalEventSuspend(
+                                    ForumThreadListUiEvent.BackToTop(
+                                        currentThreadListType
+                                    )
+                                )
+                                emitGlobalEventSuspend(
+                                    ForumThreadListUiEvent.Refresh(
+                                        currentThreadListType,
+                                        getSortType(
+                                            context,
+                                            forumName
+                                        )
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    "back_to_top" -> {
+                        coroutineScope.launch {
+                            if (currentPage >= generalStart) {
+                                emitGlobalEvent(GeneralTabListUiEvent.BackToTop)
+                            } else {
+                                emitGlobalEvent(
+                                    ForumThreadListUiEvent.BackToTop(
+                                        currentThreadListType
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        coroutineScope.launch {
+                            emitGlobalEvent(
+                                ForumThreadListUiEvent.AddThread(forumName)
+                            )
+                        }
+                    }
+                }
+            }
             MyScaffold(
                 scaffoldState = scaffoldState,
                 backgroundColor = Color.Transparent,
@@ -675,16 +713,23 @@ fun ForumPage(
                     ForumToolbar(
                         forumName = forumName,
                         showTitle = !isShowTopBarArea,
+                        shortcutAction = {
+                            if (glassForum && shortcut != "hide") {
+                                IconButton(onClick = runShortcut) {
+                                    Icon(shortcutIcon, shortcutLabel, tint = androidx.compose.material3.MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        },
                         menuContent = {
-                            DropdownMenuItem(
+                            PlatformMenuItem(
                                 onClick = {
                                     shareForum(context, forumName)
                                     dismiss()
                                 }
                             ) {
-                                Text(text = stringResource(id = R.string.title_share))
+                                MenuLabel(R.string.title_share)
                             }
-                            DropdownMenuItem(
+                            PlatformMenuItem(
                                 onClick = {
                                     if (forumInfo != null) {
                                         val (forum) = forumInfo!!
@@ -717,85 +762,28 @@ fun ForumPage(
                                     dismiss()
                                 }
                             ) {
-                                Text(text = stringResource(id = R.string.title_send_to_desktop))
+                                MenuLabel(R.string.title_send_to_desktop)
                             }
-                            DropdownMenuItem(
-                                onClick = {
-                                    unlikeDialogState.show()
-                                    dismiss()
+                            if (account != null && followedForumId != null) {
+                                PlatformMenuItem(
+                                    onClick = {
+                                        unlikeDialogState.show()
+                                        dismiss()
+                                    }
+                                ) {
+                                    MenuLabel(R.string.title_unfollow)
                                 }
-                            ) {
-                                Text(text = stringResource(id = R.string.title_unfollow))
                             }
                         },
                         forumId = forumInfo?.get { id }
                     )
                 },
                 floatingActionButton = {
-                    if (context.appPreferences.forumFabFunction != "hide" || (context.appPreferences.hideReply == true && context.appPreferences.forumFabFunction == "post")) {
-                        FloatingActionButton(
-                            onClick = {
-                                when (context.appPreferences.forumFabFunction) {
-                                    "refresh" -> {
-                                        coroutineScope.launch {
-                                            if (currentPage >= generalStart) {
-                                                emitGlobalEvent(GeneralTabListUiEvent.BackToTop)
-                                                emitGlobalEvent(GeneralTabListUiEvent.Refresh())
-                                            } else {
-                                                emitGlobalEventSuspend(
-                                                    ForumThreadListUiEvent.BackToTop(
-                                                        currentThreadListType
-                                                    )
-                                                )
-                                                emitGlobalEventSuspend(
-                                                    ForumThreadListUiEvent.Refresh(
-                                                        currentThreadListType,
-                                                        getSortType(
-                                                            context,
-                                                            forumName
-                                                        )
-                                                    )
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    "back_to_top" -> {
-                                        coroutineScope.launch {
-                                            if (currentPage >= generalStart) {
-                                                emitGlobalEvent(GeneralTabListUiEvent.BackToTop)
-                                            } else {
-                                                emitGlobalEvent(
-                                                    ForumThreadListUiEvent.BackToTop(
-                                                        currentThreadListType
-                                                    )
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    else -> {
-                                        coroutineScope.launch {
-                                            emitGlobalEvent(
-                                                ForumThreadListUiEvent.AddThread(forumName)
-                                            )
-                                        }
-                                    }
-                                }
-                            },
-                            backgroundColor = ExtendedTheme.colors.windowBackground,
-                            contentColor = ExtendedTheme.colors.primary,
-                            modifier = Modifier.navigationBarsPadding()
-                        ) {
-                            Icon(
-                                imageVector = when (context.appPreferences.forumFabFunction) {
-                                    "refresh" -> Icons.Rounded.Refresh
-                                    "back_to_top" -> Icons.Rounded.VerticalAlignTop
-                                    else -> Icons.Rounded.Add
-                                },
-                                contentDescription = null
-                            )
-                        }
+                    if (!glassForum && shortcut != "hide") {
+                        PixelShortcut(
+                            shortcutIcon, shortcutLabel, runShortcut,
+                            Modifier.navigationBarsPadding()
+                        )
                     }
                 }
             ) { contentPadding ->
@@ -829,12 +817,12 @@ fun ForumPage(
                                 available: Offset,
                                 source: NestedScrollSource,
                             ): Offset {
-                                if (available.y < 0) {
+                                if (available.y < 0 || (available.y > 0 && heightOffset < -headerHeight)) {
                                     val prevHeightOffset = heightOffset
-                                    heightOffset = max(heightOffset + available.y, -headerHeight)
-                                    if (prevHeightOffset != heightOffset) {
-                                        return available.copy(x = 0f)
-                                    }
+                                    heightOffset = if (available.y < 0)
+                                        max(heightOffset + available.y, -headerHeight - tabsHeight)
+                                    else min(heightOffset + available.y, -headerHeight)
+                                    return Offset(0f, heightOffset - prevHeightOffset)
                                 }
 
                                 return Offset.Zero
@@ -851,7 +839,7 @@ fun ForumPage(
                                     val prevHeightOffset = heightOffset
                                     heightOffset = min(heightOffset + available.y, 0f)
                                     if (prevHeightOffset != heightOffset) {
-                                        return available.copy(x = 0f)
+                                        return Offset(0f, heightOffset - prevHeightOffset)
                                     }
                                 }
 
@@ -869,7 +857,7 @@ fun ForumPage(
                             val containerHeight by remember {
                                 derivedStateOf {
                                     with(density) {
-                                        (headerHeight + heightOffset).toDp()
+                                        (headerHeight + heightOffset).coerceAtLeast(0f).toDp()
                                     }
                                 }
                             }
@@ -894,7 +882,10 @@ fun ForumPage(
                                             onOpenForumInfo = {
                                                 navigator.navigate(
                                                     ForumDetailPageDestination(
-                                                        forumId = holder.get { this.id })
+                                                        forumId = holder.get { this.id },
+                                                        memberCount = holder.get { member_num },
+                                                        threadCount = holder.get { thread_num }
+                                                    )
                                                 )
                                             },
                                             onBtnClick = {
@@ -927,27 +918,27 @@ fun ForumPage(
                                 }
                             }
 
-                            val tabTextStyle = MaterialTheme.typography.button.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                letterSpacing = 0.sp
-                            )
+                            val colors = androidx.compose.material3.MaterialTheme.colorScheme
+                            val tabTextStyle = androidx.compose.material3.MaterialTheme.typography.labelLarge
 
+                            Box(Modifier.height(with(density) {
+                                (tabsHeight + min(0f, headerHeight + heightOffset)).coerceAtLeast(0f).toDp()
+                            }).clipToBounds()) {
+                            Box(Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true)
+                                .onSizeChanged { tabsHeight = it.height.toFloat() }) {
                             ScrollableTabRow(
                                 selectedTabIndex = currentPage,
-                                indicator = { tabPositions ->
-                                    PagerTabIndicator(
-                                        pagerState = pagerState,
-                                        tabPositions = tabPositions
-                                    )
-                                },
+                                indicator = { tabPositions -> PagerTabIndicator(pagerState = pagerState, tabPositions = tabPositions) },
                                 divider = {},
                                 backgroundColor = Color.Transparent,
                                 contentColor = ExtendedTheme.colors.primary,
                                 edgePadding = 0.dp,
                                 modifier = Modifier
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .then(if (glassForum) Modifier else Modifier
+                                        .clip(com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.pill)
+                                        .background(colors.surfaceContainer))
                                     .wrapContentWidth(align = Alignment.Start)
-                                    .align(Alignment.Start)
                             ) {
                                 var currentSortType by remember {
                                     mutableIntStateOf(
@@ -962,11 +953,11 @@ fun ForumPage(
                                         selected = currentPage == hotIndex,
                                         onClick = {
                                             coroutineScope.launch {
-                                                pagerState.animateScrollToPage(hotIndex)
+                                                pagerMotion.select(pagerState, hotIndex)
                                             }
                                         },
-                                        selectedContentColor = ExtendedTheme.colors.primary,
-                                        unselectedContentColor = ExtendedTheme.colors.textSecondary
+                                        selectedContentColor = colors.primary,
+                                        unselectedContentColor = colors.onSurfaceVariant
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -985,7 +976,7 @@ fun ForumPage(
                                     selected = currentPage == latestIndex,
                                     onClick = {
                                         coroutineScope.launch {
-                                            pagerState.animateScrollToPage(latestIndex)
+                                            pagerMotion.select(pagerState, latestIndex)
                                         }
                                     },
                                     text = {
@@ -1020,18 +1011,18 @@ fun ForumPage(
                                             }
                                         )
                                     },
-                                    selectedContentColor = ExtendedTheme.colors.primary,
-                                    unselectedContentColor = ExtendedTheme.colors.textSecondary
+                                    selectedContentColor = colors.primary,
+                                    unselectedContentColor = colors.onSurfaceVariant
                                 )
                                 Tab(
                                     selected = currentPage == goodIndex,
                                     onClick = {
                                         coroutineScope.launch {
-                                            pagerState.animateScrollToPage(goodIndex)
+                                            pagerMotion.select(pagerState, goodIndex)
                                         }
                                     },
-                                    selectedContentColor = ExtendedTheme.colors.primary,
-                                    unselectedContentColor = ExtendedTheme.colors.textSecondary
+                                    selectedContentColor = colors.primary,
+                                    unselectedContentColor = colors.onSurfaceVariant
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -1055,7 +1046,7 @@ fun ForumPage(
                                             selected = currentPage == tabIndex,
                                             onClick = {
                                                 coroutineScope.launch {
-                                                    pagerState.animateScrollToPage(tabIndex)
+                                                    pagerMotion.select(pagerState, tabIndex)
                                                 }
                                             },
                                             text = {
@@ -1080,19 +1071,19 @@ fun ForumPage(
                                                     }
                                                 )
                                             },
-                                            selectedContentColor = ExtendedTheme.colors.primary,
-                                            unselectedContentColor = ExtendedTheme.colors.textSecondary
+                                            selectedContentColor = colors.primary,
+                                            unselectedContentColor = colors.onSurfaceVariant
                                         )
                                     } else {
                                         Tab(
                                             selected = currentPage == tabIndex,
                                             onClick = {
                                                 coroutineScope.launch {
-                                                    pagerState.animateScrollToPage(tabIndex)
+                                                    pagerMotion.select(pagerState, tabIndex)
                                                 }
                                             },
-                                            selectedContentColor = ExtendedTheme.colors.primary,
-                                            unselectedContentColor = ExtendedTheme.colors.textSecondary
+                                            selectedContentColor = colors.primary,
+                                            unselectedContentColor = colors.onSurfaceVariant
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -1110,10 +1101,12 @@ fun ForumPage(
                                 }
                             }
 
+                            }
+                            }
                             if (forumInfo != null) {
                                 LazyLoadHorizontalPager(
                                     state = pagerState,
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = pagerMotion.alpha },
                                     key = { it },
                                     verticalAlignment = Alignment.Top,
                                     userScrollEnabled = true,
@@ -1166,7 +1159,7 @@ fun LoadingPlaceholder(
     val context = LocalContext.current
 
     MyScaffold(
-        backgroundColor = Color.Transparent,
+        backgroundColor = androidx.compose.material.MaterialTheme.colors.background,
         modifier = Modifier
             .fillMaxSize(),
         topBar = {
@@ -1174,13 +1167,13 @@ fun LoadingPlaceholder(
                 forumName = forumName,
                 showTitle = false,
                 menuContent = {
-                    DropdownMenuItem(
+                    PlatformMenuItem(
                         onClick = {
                             shareForum(context, forumName)
                             dismiss()
                         }
                     ) {
-                        Text(text = stringResource(id = R.string.title_share))
+                        MenuLabel(R.string.title_share)
                     }
                 }
             )
@@ -1247,6 +1240,7 @@ private fun BackNavigationIconPlaceholder() {
 private fun ForumToolbar(
     forumName: String,
     showTitle: Boolean,
+    shortcutAction: @Composable () -> Unit = {},
     menuContent: @Composable (MenuScope.() -> Unit)? = null,
     forumId: Long? = null,
 ) {
@@ -1257,7 +1251,8 @@ private fun ForumToolbar(
                 text = stringResource(
                     id = R.string.title_forum,
                     forumName
-                )
+                ),
+                maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         },
         navigationIcon = {
@@ -1267,6 +1262,7 @@ private fun ForumToolbar(
             })
         },
         actions = {
+            shortcutAction()
             if (forumId != null) {
                 var lastClickTime by remember { mutableLongStateOf(0L) }
                 IconButton(

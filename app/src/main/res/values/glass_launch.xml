@@ -1,0 +1,11 @@
+<resources>
+    <color name="glass_launch_canvas">#F6F7FB</color>
+    <color name="glass_launch_blue">#0071E3</color>
+    <style name="Theme.Splash.Glass" parent="Theme.Splash">
+        <item name="android:windowBackground">@color/glass_launch_canvas</item>
+        <item name="android:statusBarColor">@color/glass_launch_canvas</item>
+        <item name="android:navigationBarColor">@color/glass_launch_canvas</item>
+        <item name="windowSplashScreenBackground">@color/glass_launch_canvas</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/glass_launch_mark</item>
+    </style>
+</resources>

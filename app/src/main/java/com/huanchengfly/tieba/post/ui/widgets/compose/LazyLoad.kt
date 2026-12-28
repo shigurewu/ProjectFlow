@@ -80,7 +80,7 @@ fun LazyLoadHorizontalPager(
     pageSize: PageSize = PageSize.Fill,
     pageSpacing: Dp = 0.dp,
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
-    flingBehavior: TargetedFlingBehavior = PagerDefaults.flingBehavior(state = state),
+    flingBehavior: TargetedFlingBehavior = com.huanchengfly.tieba.post.ui.theme.flow.platformPagerFling(state),
     userScrollEnabled: Boolean = true,
     reverseLayout: Boolean = false,
     key: ((index: Int) -> Any)? = null,

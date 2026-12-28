@@ -1,5 +1,7 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose.picker
 
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -78,6 +80,7 @@ fun <T> WheelPicker(
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         if (items.isNotEmpty()) {
             LazyColumn(
+                flingBehavior = platformFling(),
                 contentPadding = PaddingValues(top = (listHeightInPixels / 2).pxToDp().dp),
                 state = listState,
                 modifier = Modifier

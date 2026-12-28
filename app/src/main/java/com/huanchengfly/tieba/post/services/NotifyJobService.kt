@@ -157,7 +157,7 @@ class NotifyJobService : JobService() {
             .setSubText(channelName)
             .setContentText(getString(R.string.tip_touch_to_view))
             .setContentTitle(text)
-            .setSmallIcon(R.drawable.ic_round_drafts)
+            .setSmallIcon(R.drawable.flow_notification)
             .setWhen(System.currentTimeMillis())
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

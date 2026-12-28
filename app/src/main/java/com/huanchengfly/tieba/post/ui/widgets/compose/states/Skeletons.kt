@@ -1,163 +1,189 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose.states
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.MaterialTheme
-import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.eygraber.compose.placeholder.PlaceholderHighlight
-import com.eygraber.compose.placeholder.material.placeholder
-import com.eygraber.compose.placeholder.material.shimmer
-import com.huanchengfly.tieba.post.ui.widgets.compose.AvatarPlaceholder
+import com.github.panpf.sketch.compose.AsyncImage
+import com.github.panpf.sketch.request.Depth
+import com.github.panpf.sketch.request.DisplayRequest
+import com.github.panpf.sketch.stateimage.MemoryCacheStateImage
+import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
+import com.huanchengfly.tieba.post.ui.theme.flow.*
+import com.huanchengfly.tieba.post.ui.widgets.compose.ThreadPart
+import com.huanchengfly.tieba.post.ui.widgets.compose.ThreadPhotoPreviews
+import com.huanchengfly.tieba.post.ui.widgets.compose.threadDetailPart
 import com.huanchengfly.tieba.post.ui.widgets.compose.Card
-import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
-import com.huanchengfly.tieba.post.ui.widgets.compose.UserHeaderPlaceholder
 
+// Animate the group rather than starting an animation for every line and avatar.
 @Composable
-private fun Modifier.skeleton() = this.then(
-    Modifier.placeholder(
-        visible = true,
-        color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f),
-        highlight = PlaceholderHighlight.shimmer(),
+private fun Modifier.loadingGroup(): Modifier {
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val opacity by rememberInfiniteTransition(label = "loading").animateFloat(
+        initialValue = if (glass) .55f else .66f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(if (glass) 900 else 700, easing = if (glass) FastOutSlowInEasing else LinearOutSlowInEasing),
+            RepeatMode.Reverse
+        ), label = "loadingOpacity"
     )
-)
-
-@Composable
-private fun PlaceholderLine(
-    widthFraction: Float,
-    height: Dp,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth(widthFraction)
-            .height(height)
-            .clip(RoundedCornerShape(height / 2))
-            .skeleton()
-    )
+    return clearAndSetSemantics {}.graphicsLayer { alpha = opacity }
 }
 
-/**
- * 通用楼层骨架卡:头像 + 名字 + 若干正文行 + 可选图片块。
- * 逐块模拟真实楼层内容,供详情页首屏/回复区分阶段骨架使用。
- */
 @Composable
-fun PostSkeletonCard(
-    textLines: Int = 2,
-    withImage: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    val lineWeights = listOf(0.95f, 1f, 0.88f, 0.6f)
-    Card(
-        modifier = modifier,
-        header = { UserHeaderPlaceholder(avatarSize = Sizes.Small) },
-        content = {
-            repeat(textLines) { i ->
-                PlaceholderLine(
-                    widthFraction = lineWeights[i % lineWeights.size],
-                    height = 14.dp
-                )
-            }
-            if (withImage) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .skeleton()
-                )
-            }
-        }
-    )
+private fun Block(modifier: Modifier, image: Boolean = false) {
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val colors = MaterialTheme.colorScheme
+    val shape = when {
+        !image -> CircleShape
+        glass -> FlowGlassShapes.item
+        else -> FlowShapes.postMedia
+    }
+    Box(modifier.background(if (glass) colors.onSurface.copy(alpha = .10f)
+        else colors.onSurfaceVariant.copy(alpha = .14f), shape))
 }
 
-/** 帖子详情页加载骨架:主贴卡(标题/正文/图片)+ 楼层卡,逐块模拟真实内容 */
 @Composable
-fun ThreadPageSkeleton(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Card(
-            header = { UserHeaderPlaceholder(avatarSize = Sizes.Small) },
-            content = {
-                PlaceholderLine(widthFraction = 0.55f, height = 16.dp)
-                PlaceholderLine(widthFraction = 1f, height = 14.dp)
-                PlaceholderLine(widthFraction = 0.92f, height = 14.dp)
-                PlaceholderLine(widthFraction = 0.68f, height = 14.dp)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .skeleton()
-                )
-            }
-        )
-        repeat(2) {
-            PostSkeletonCard()
+private fun Line(fraction: Float, height: Dp = 12.dp) =
+    Block(Modifier.fillMaxWidth(fraction).height(height))
+
+@Composable
+private fun Author(avatar: Dp, subtitle: Boolean) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(FlowSpacing.postPadding)) {
+        Block(Modifier.size(avatar))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
+            Line(if (subtitle) .34f else .54f, 13.dp)
+            if (subtitle) Line(.43f, 10.dp)
         }
     }
 }
 
-/** 楼中楼(更多回复)加载骨架:主贴摘要卡 + 扁平回复行,与目标布局一致 */
 @Composable
-fun SubPostsSkeleton(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp)
-    ) {
-        Card(
-            header = { UserHeaderPlaceholder(avatarSize = Sizes.Small) },
-            content = {
-                PlaceholderLine(widthFraction = 1f, height = 14.dp)
-                PlaceholderLine(widthFraction = 0.72f, height = 14.dp)
+internal fun FeedSkeleton() {
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    Card(
+        header = { Author(FlowSpacing.postAvatar, glass) },
+        content = {
+            Spacer(Modifier.height(FlowSpacing.small))
+            Line(.72f, if (glass) 17.dp else 19.dp)
+            Spacer(Modifier.height(FlowSpacing.small))
+            Line(.95f)
+            Line(.57f)
+        },
+        action = {
+            Row(Modifier.fillMaxWidth().height(FlowSpacing.touch),
+                horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+                repeat(3) { Block(Modifier.size(42.dp, 13.dp)) }
             }
-        )
-        repeat(5) { index ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                AvatarPlaceholder(size = Sizes.Small)
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PlaceholderLine(widthFraction = 0.35f, height = 13.dp)
-                    PlaceholderLine(
-                        widthFraction = if (index % 2 == 0) 0.95f else 0.62f,
-                        height = 13.dp
-                    )
-                }
-            }
-            if (index < 4) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
-                        .height(0.5.dp)
-                        .skeleton()
-                )
+        },
+        modifier = Modifier.loadingGroup()
+    )
+}
+
+@Composable
+private fun ReplyBody(textLines: Int, withImage: Boolean) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+        repeat(textLines) { Line(if (it == textLines - 1) .64f else .94f) }
+        if (withImage) Block(Modifier.fillMaxWidth(.68f).height(86.dp), image = true)
+    }
+}
+
+@Composable
+fun PostSkeletonCard(textLines: Int = 2, withImage: Boolean = false, modifier: Modifier = Modifier) {
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        Row(modifier.fillMaxWidth().loadingGroup().padding(horizontal = FlowSpacing.gutter, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Block(Modifier.size(34.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+                Line(.38f, 14.dp)
+                ReplyBody(textLines, withImage)
+                Line(.46f, 10.dp)
             }
         }
+    } else {
+        Card(modifier = modifier.loadingGroup().padding(vertical = FlowSpacing.replyOuterPadding),
+            nestedSurface = true, header = { Author(FlowSpacing.replyAvatar, true) },
+            content = {
+                Box(Modifier.padding(start = FlowSpacing.replyAvatar + FlowSpacing.postPadding)) {
+                    ReplyBody(textLines, withImage)
+                }
+            })
+    }
+}
+
+@Composable
+internal fun ThreadPageSkeleton(
+    modifier: Modifier = Modifier,
+    preview: ThreadPhotoPreviews.Preview? = null,
+    source: ThreadInfo? = null,
+) {
+    val title = source?.title?.takeIf { source.isNoTitle != 1 && it.isNotBlank() }
+    val photoRatio = preview?.ratio
+    val key = preview?.cacheKey
+    val uri = source?.media?.firstOrNull()?.srcPic
+    Column(modifier.fillMaxWidth().padding(top = FlowSpacing.medium)) {
+        Card(modifier = Modifier.clearAndSetSemantics {}, readingSurface = true,
+            header = {
+                if (title == null) Line(.61f, 20.dp)
+                else androidx.compose.material3.Text(
+                    title, modifier = Modifier.threadDetailPart(ThreadPart.Title),
+                    fontSize = FlowPostType.title, lineHeight = FlowPostType.title * 1.35f,
+                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            },
+            content = {
+                Column(Modifier.loadingGroup()) {
+                    Spacer(Modifier.height(FlowSpacing.medium))
+                    Author(FlowSpacing.postAvatar, true)
+                    ReplyBody(if (source == null) 3 else source.richAbstract.size.coerceIn(1, 2), false)
+                }
+                if (photoRatio != null) {
+                    val shape = if (LocalFlowDesign.current == FlowDesign.Glass) FlowGlassShapes.item else FlowShapes.postMedia
+                    Box(Modifier.fillMaxWidth().aspectRatio(photoRatio)
+                        .threadDetailPart(ThreadPart.Photo).clip(shape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp), strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (key != null && !uri.isNullOrBlank()) {
+                            // Reuse the feed result without starting a second download during navigation.
+                            val context = LocalContext.current
+                            val request = remember(context, uri, key) {
+                                DisplayRequest(context, uri) {
+                                    val cached = MemoryCacheStateImage(key, null)
+                                    depth(Depth.MEMORY)
+                                    placeholder(cached)
+                                    error(cached) {}
+                                }
+                            }
+                            AsyncImage(request = request, contentDescription = null,
+                                contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                        }
+                    }
+                }
+            })
+        repeat(2) { PostSkeletonCard() }
+    }
+}
+
+@Composable
+fun SubPostsSkeleton(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(top = FlowSpacing.medium)) {
+        repeat(6) { PostSkeletonCard(textLines = if (it % 2 == 0) 2 else 1) }
     }
 }

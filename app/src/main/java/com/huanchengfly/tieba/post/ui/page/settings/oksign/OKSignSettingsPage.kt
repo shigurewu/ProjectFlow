@@ -1,5 +1,7 @@
 package com.huanchengfly.tieba.post.ui.page.settings.oksign
 
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
 import android.os.Build
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,7 +58,7 @@ fun OKSignSettingsPage(
 ) {
     val coroutineScope = rememberCoroutineScope()
     MyScaffold(
-        backgroundColor = Color.Transparent,
+        backgroundColor = com.huanchengfly.tieba.post.ui.page.settings.components.settingsCanvas,
         topBar = {
             TitleCentredToolbar(
                 title = stringResource(id = R.string.title_oksign),
@@ -74,6 +76,7 @@ fun OKSignSettingsPage(
             defaultValue = false
         )
         LazyColumn(
+            flingBehavior = platformFling(),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),

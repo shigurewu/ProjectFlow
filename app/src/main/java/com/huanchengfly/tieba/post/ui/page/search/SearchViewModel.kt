@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flatMapConcat
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -73,7 +75,7 @@ class SearchViewModel :
                 intentFlow.filterIsInstance<SearchUiIntent.SubmitKeyword>()
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<SearchUiIntent.KeywordInputChanged>()
-                    .flatMapConcat { it.producePartialChange() },
+                    .flatMapLatest { it.producePartialChange() },
             )
 
         private fun produceInitPartialChange() = flow<SearchPartialChange.Init> {
@@ -114,16 +116,17 @@ class SearchViewModel :
         private fun SearchUiIntent.KeywordInputChanged.producePartialChange() =
             if (keyword.isNotBlank()) {
                 TiebaApi.getInstance().searchSuggestionsFlow(keyword)
+                    .onStart { kotlinx.coroutines.delay(260) }
                     .map<SearchSugResponse, SearchPartialChange.KeywordInputChanged> {
                         SearchPartialChange.KeywordInputChanged.Success(
-                            it.data_?.list ?: listOf()
+                            keyword, it.data_?.list.orEmpty().filter { item -> item.isNotBlank() }.distinct()
                         )
                     }
                     .catch {
                         emit(SearchPartialChange.KeywordInputChanged.Failure(it.getErrorMessage()))
                     }
             } else {
-                flowOf(SearchPartialChange.KeywordInputChanged.Success(emptyList()))
+                flowOf(SearchPartialChange.KeywordInputChanged.Success("", emptyList()))
             }
     }
 }
@@ -186,8 +189,9 @@ sealed interface SearchPartialChange : PartialChange<SearchUiState> {
         override fun reduce(oldState: SearchUiState): SearchUiState {
             if (keyword.isEmpty()) {
                 return oldState.copy(
+                    keyword = "",
                     isKeywordEmpty = true,
-                    suggestions = persistentListOf()
+                    suggestions = SearchSuggestions()
                 )
             }
             val newSearchHistories = (oldState.searchHistories
@@ -196,6 +200,7 @@ sealed interface SearchPartialChange : PartialChange<SearchUiState> {
             return oldState.copy(
                 keyword = keyword,
                 isKeywordEmpty = false,
+                suggestions = SearchSuggestions(),
                 searchHistories = newSearchHistories.toImmutableList()
             )
         }
@@ -203,11 +208,11 @@ sealed interface SearchPartialChange : PartialChange<SearchUiState> {
 
     sealed class KeywordInputChanged : SearchPartialChange {
         override fun reduce(oldState: SearchUiState): SearchUiState = when (this) {
-            is Success -> oldState.copy(suggestions = suggestions.toImmutableList())
-            is Failure -> oldState
+            is Success -> oldState.copy(suggestions = SearchSuggestions(query, suggestions.toImmutableList()))
+            is Failure -> oldState.copy(suggestions = SearchSuggestions())
         }
 
-        data class Success(val suggestions: List<String>) : KeywordInputChanged()
+        data class Success(val query: String, val suggestions: List<String>) : KeywordInputChanged()
 
         data class Failure(
             val errorMessage: String,
@@ -215,11 +220,16 @@ sealed interface SearchPartialChange : PartialChange<SearchUiState> {
     }
 }
 
+data class SearchSuggestions(
+    val query: String = "",
+    val items: ImmutableList<String> = persistentListOf(),
+)
+
 data class SearchUiState(
     val keyword: String = "",
     val isKeywordEmpty: Boolean = true,
     val searchHistories: ImmutableList<SearchHistory> = persistentListOf(),
-    val suggestions: ImmutableList<String> = persistentListOf(),
+    val suggestions: SearchSuggestions = SearchSuggestions(),
 ) : UiState
 
 sealed interface SearchUiEvent : UiEvent {

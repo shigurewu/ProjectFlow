@@ -1,21 +1,19 @@
 package com.huanchengfly.tieba.post.ui.page.dialogs
 
+import com.huanchengfly.tieba.post.ui.theme.flow.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.ButtonDefaults
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformDialogAction
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
@@ -27,9 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.huanchengfly.tieba.post.R
-import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.widgets.compose.Button
-import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.utils.TiebaUtil
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -53,108 +48,74 @@ fun CopyTextDialogPage(
 ) {
     val context = LocalContext.current
 
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(color = ExtendedTheme.colors.windowBackground)
-    ) {
-        CopyTextPageContent(
-            text = text,
-            onCopy = {
-                TiebaUtil.copyText(context, it)
-            },
-            onCancel = {
-                navigator.navigateUp()
-            }
-        )
+    val close: () -> Unit = { navigator.navigateUp() }
+    val copy = {
+        TiebaUtil.copyText(context, text)
+        close()
+    }
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        GlassCopyPanel(text, copy, close)
+    } else {
+        PixelCopyPage(text, copy, close)
     }
 }
 
 @Composable
-private fun CopyTextPageContent(
-    text: String,
-    onCopy: (String) -> Unit,
-    onCancel: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(color = ExtendedTheme.colors.windowBackground)
-            .systemBarsPadding()
-            .padding(bottom = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        TitleCentredToolbar(
-            title = {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.title_copy),
-                        style = MaterialTheme.typography.h6,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = stringResource(id = R.string.tip_copy_text),
-                        style = MaterialTheme.typography.caption
-                    )
-                }
-            },
-            navigationIcon = {
-                IconButton(onClick = onCancel) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(id = R.string.btn_close)
-                    )
-                }
+private fun PixelCopyPage(text: String, copy: () -> Unit, close: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().background(c.surface).systemBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth().heightIn(min = FlowSpacing.toolbar),
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = close) {
+                Icon(Icons.Rounded.Close, stringResource(R.string.btn_close), tint = c.onSurface)
             }
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+            Text(stringResource(R.string.title_copy), style = MaterialTheme.typography.titleLarge,
+                color = c.onSurface)
+        }
+        Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().weight(1f)
+            .padding(FlowSpacing.gutter), verticalArrangement = Arrangement.spacedBy(FlowSpacing.postPadding)) {
+            Text(stringResource(R.string.tip_copy_text), style = MaterialTheme.typography.labelLarge,
+                color = c.primary)
+            SelectableCopyBody(text, Modifier.weight(1f).clip(FlowShapes.group)
+                .background(c.surfaceContainer))
+            Row(horizontalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+                Box(Modifier.weight(1f)) { PlatformDialogAction(stringResource(R.string.btn_close), false, onClick = close) }
+                Box(Modifier.weight(2f)) { PlatformDialogAction(stringResource(R.string.btn_copy_all), true, onClick = copy) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassCopyPanel(text: String, copy: () -> Unit, close: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    // A separate dialog window has no access to the screen's backdrop layer.
+    Box(Modifier.fillMaxSize().systemBarsPadding().padding(FlowSpacing.postPadding),
+        contentAlignment = Alignment.BottomCenter) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()
+            .clip(FlowGlassShapes.panel).background(c.surfaceContainer.copy(alpha = .97f))
+            .border(1.dp, c.outlineVariant, FlowGlassShapes.panel).padding(FlowSpacing.gutter),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .weight(1f),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                SelectionContainer {
-                    Text(
-                        text = text,
-                        modifier = Modifier.fillMaxWidth(),
-                        style = MaterialTheme.typography.body1
-                    )
-                }
-            }
-            Button(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    onCopy(text)
-                    onCancel()
-                }
-            ) {
-                Text(text = stringResource(id = R.string.btn_copy_all))
-            }
-            Button(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    onCancel()
-                },
-                colors = ButtonDefaults.buttonColors(
-                    backgroundColor = ExtendedTheme.colors.text.copy(alpha = 0.1f),
-                    contentColor = ExtendedTheme.colors.text
-                )
-            ) {
-                Text(text = stringResource(id = R.string.btn_close))
-            }
+            verticalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+            Text(stringResource(R.string.title_copy), style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, color = c.onSurface)
+            Text(stringResource(R.string.tip_copy_text), style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center, color = c.onSurfaceVariant)
+            SelectableCopyBody(text, Modifier.weight(1f, fill = false).clip(FlowGlassShapes.item).background(c.surface))
+            PlatformDialogAction(stringResource(R.string.btn_copy_all), true, onClick = copy)
+            PlatformDialogAction(stringResource(R.string.btn_close), false, onClick = close)
+        }
+    }
+}
+
+@Composable
+private fun SelectableCopyBody(text: String, modifier: Modifier) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState(), flingBehavior = platformFling())
+        .padding(FlowSpacing.gutter)) {
+        SelectionContainer {
+            Text(text, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

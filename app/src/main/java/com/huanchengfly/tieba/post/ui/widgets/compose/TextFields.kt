@@ -188,6 +188,7 @@ fun ProvideContentColor(
 ) {
     CompositionLocalProvider(
         LocalContentColor provides color,
+        androidx.compose.material3.LocalContentColor provides color.copy(alpha = alpha),
         LocalContentAlpha provides alpha
     ) {
         content()
@@ -271,8 +272,8 @@ object TextFieldDefaults {
         textColor: Color = ExtendedTheme.colors.text,
         disabledTextColor: Color = textColor.copy(alpha = ContentAlpha.disabled),
         backgroundColor: Color = Color.Transparent,
-        cursorColor: Color = ExtendedTheme.colors.accent,
-        placeholderColor: Color = ExtendedTheme.colors.textSecondary.copy(alpha = ContentAlpha.medium),
+        cursorColor: Color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+        placeholderColor: Color = ExtendedTheme.colors.textSecondary,
         disabledPlaceholderColor: Color = placeholderColor.copy(alpha = ContentAlpha.disabled),
     ): TextFieldColors =
         DefaultTextFieldColors(
@@ -289,10 +290,10 @@ object TextFieldDefaults {
         textColor: Color = ExtendedTheme.colors.text,
         disabledTextColor: Color = textColor.copy(alpha = ContentAlpha.disabled),
         backgroundColor: Color = Color.Transparent,
-        cursorColor: Color = ExtendedTheme.colors.accent,
-        placeholderColor: Color = ExtendedTheme.colors.text.copy(alpha = ContentAlpha.medium),
+        cursorColor: Color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+        placeholderColor: Color = ExtendedTheme.colors.textSecondary,
         disabledPlaceholderColor: Color = placeholderColor.copy(alpha = ContentAlpha.disabled),
-        counterColor: Color = ExtendedTheme.colors.text.copy(alpha = ContentAlpha.medium),
+        counterColor: Color = ExtendedTheme.colors.textSecondary,
         disabledCounterColor: Color = counterColor.copy(alpha = ContentAlpha.disabled)
     ): CounterTextFieldColors =
         DefaultCounterTextFieldColors(

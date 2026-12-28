@@ -1,5 +1,10 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose.dialogs
 
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.CubicBezierEasing
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -68,6 +73,11 @@ private fun DialogFullScreen(
     properties: AnyPopDialogProperties,
     content: @Composable () -> Unit,
 ) {
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val scrim = com.huanchengfly.tieba.post.ui.widgets.compose.platformOverlayScrim()
+    val duration = properties.durationMillis
+    val easing = if (glass) CubicBezierEasing(0.32f, 0f, 0.18f, 1f)
+        else CubicBezierEasing(0.2f, 0f, 0f, 1f)
     var isAnimateLayout by remember {
         mutableStateOf(false)
     }
@@ -103,8 +113,8 @@ private fun DialogFullScreen(
             LaunchedEffect(isAnimateLayout) {
                 if (properties.backgroundDimEnabled) {
                     animColor.animateTo(
-                        if (isAnimateLayout) Color.Black.copy(alpha = 0.45F) else Color.Transparent,
-                        animationSpec = tween(properties.durationMillis)
+                        if (isAnimateLayout) scrim else Color.Transparent,
+                        animationSpec = tween(duration, easing = easing)
                     )
                 } else {
                     delay(properties.durationMillis.toLong())
@@ -121,6 +131,9 @@ private fun DialogFullScreen(
                     val attributes = WindowManager.LayoutParams()
                     attributes.copyFrom(activityWindow.attributes)
                     attributes.type = dialogWindow.attributes.type
+                    // The animated Compose scrim owns dimming for this window.
+                    attributes.flags = attributes.flags and
+                        (WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_BLUR_BEHIND).inv()
                     dialogWindow.attributes = attributes
 
                     dialogWindow.setLayout(
@@ -159,15 +172,19 @@ private fun DialogFullScreen(
                         DirectionState.TOP -> fadeIn() + slideInVertically(initialOffsetY = { -it })
                         DirectionState.LEFT -> fadeIn() + slideInHorizontally(initialOffsetX = { -it })
                         DirectionState.RIGHT -> fadeIn() + slideInHorizontally(initialOffsetX = { it })
-                        DirectionState.CENTER -> fadeIn() + scaleIn(initialScale = 0.8F)
-                        else -> fadeIn() + slideInVertically(initialOffsetY = { it })
+                        DirectionState.CENTER -> if (glass)
+                            fadeIn(tween(duration / 2)) + scaleIn(spring(0.86f, 550f), initialScale = 1.08f)
+                        else fadeIn(tween(duration)) + scaleIn(tween(duration, easing = easing), initialScale = 0.9f)
+                        else -> if (glass) slideInVertically(spring(0.94f, 390f)) { it }
+                        else fadeIn(tween(duration / 2)) + slideInVertically(tween(duration, easing = easing)) { it }
                     },
                     exit = when (properties.direction) {
                         DirectionState.TOP -> fadeOut() + slideOutVertically(targetOffsetY = { -it })
                         DirectionState.LEFT -> fadeOut() + slideOutHorizontally(targetOffsetX = { -it })
                         DirectionState.RIGHT -> fadeOut() + slideOutHorizontally(targetOffsetX = { it })
-                        DirectionState.CENTER -> fadeOut() + scaleOut(targetScale = 0.8F)
-                        else -> fadeOut() + slideOutVertically(targetOffsetY = { it })
+                        DirectionState.CENTER -> fadeOut(tween(duration)) +
+                            scaleOut(tween(duration, easing = easing), targetScale = if (glass) 0.97f else 0.9f)
+                        else -> slideOutVertically(tween(duration, easing = easing)) { it }
                     }
                 ) {
                     content()

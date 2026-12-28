@@ -4,7 +4,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
-import com.huanchengfly.tieba.post.ui.page.main.LocalTabReselect
+import com.huanchengfly.tieba.post.ui.page.main.OnTabReselected
 import com.huanchengfly.tieba.post.ui.page.main.MainTabUiState
 import com.huanchengfly.tieba.post.ui.widgets.compose.GlassPullRefreshState
 
@@ -23,13 +23,7 @@ internal fun BindExploreRefresh(id: String, state: GlassPullRefreshState, list: 
     }
     fun refresh() { state.requestRefresh { list.animateScrollToItem(0) } }
     onGlobalEvent<GlobalEvent.Refresh>(filter = { it.key == id && currentActive }) { refresh() }
-    val signal = LocalTabReselect.current
-    var handled by remember { mutableIntStateOf(signal.tick) }
-    LaunchedEffect(signal.tick, signal.tabId, active) {
-        if (signal.tick == handled) return@LaunchedEffect
-        handled = signal.tick
-        if (active && signal.tabId == "explore") refresh()
-    }
+    OnTabReselected("explore", active) { refresh() }
     LaunchedEffect(active, list) {
         if (active) snapshotFlow {
             list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0

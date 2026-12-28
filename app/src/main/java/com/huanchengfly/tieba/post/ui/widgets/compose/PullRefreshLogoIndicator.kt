@@ -1,103 +1,173 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose
 
+
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.pullrefresh.PullRefreshState
-import androidx.compose.material.Surface
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.pullrefresh.pullRefreshIndicatorTransform
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import kotlin.math.min
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.roundToInt
+import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 
-/**
- * MD3 风格下拉刷新指示器：白色圆底 + 主题色弧线。
- * 下拉时弧线随进度增长，刷新时弧线旋转（CircularProgressIndicator 观感）。
- */
+internal val RefreshDiameter = 40.dp
+
+// The spinner and the list always use the same displacement. Clip the
+// revealed strip so that a partial pull cannot paint over the first row.
+@Composable
+private fun GlassRefreshViewport(
+    modifier: Modifier,
+    offsetPx: () -> Float,
+    progress: () -> Float,
+    refreshing: Boolean,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(modifier.clipToBounds()) {
+        Box(Modifier.offset { IntOffset(0, offsetPx().roundToInt()) }, content = content)
+        if (offsetPx() > 0f) {
+            Box(Modifier.align(Alignment.TopCenter).clipToBounds().height(
+                with(LocalDensity.current) { offsetPx().toDp() }
+            ), contentAlignment = Alignment.Center) {
+                FlowRefreshMark(progress(), refreshing, Modifier.requiredSize(RefreshDiameter))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ExploreRefreshBox(
+    state: GlassPullRefreshState,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val modifier = Modifier.glassPullRefresh(state)
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        GlassRefreshViewport(modifier, { state.offsetPx.coerceAtLeast(0f) },
+            { state.progress }, state.refreshing, content)
+    } else {
+        Box(modifier) {
+            content()
+            GlassRefreshIndicator(state, Modifier.align(Alignment.TopCenter))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterialApi::class)
+@Composable
+internal fun FlowRefreshBox(
+    state: PullRefreshState,
+    refreshing: Boolean,
+    modifier: Modifier,
+    showIndicator: Boolean = true,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    if (LocalFlowDesign.current != FlowDesign.Glass) {
+        Box(modifier) {
+            content()
+            if (showIndicator) PullRefreshLogoIndicator(refreshing, state, Modifier.align(Alignment.TopCenter))
+        }
+        return
+    }
+    var pulled by remember(state) { mutableStateOf(false) }
+    val progress = if (showIndicator) state.progress else 0f
+    SideEffect {
+        if (progress > 0f) pulled = true
+        else if (!refreshing) pulled = false
+    }
+    val active = showIndicator && refreshing && pulled
+    val target = when {
+        active -> 52f
+        progress <= 1f -> 72f * progress
+        else -> 72f + 48f * (1f - 1f / progress)
+    }
+    val reveal = animateFloatAsState(target,
+        animationSpec = if (!active && progress > 0f) snap() else spring(.9f, 440f),
+        label = "glassPullDistance")
+    val density = LocalDensity.current.density
+    GlassRefreshViewport(modifier, { reveal.value.coerceAtLeast(0f) * density },
+        { (reveal.value / 72f).coerceIn(0f, 1f) }, active, content)
+}
+
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun PullRefreshLogoIndicator(
     refreshing: Boolean,
     state: PullRefreshState,
     modifier: Modifier = Modifier,
-    backgroundColor: Color = Color.White,
-    contentColor: Color = Color.Black,
+    backgroundColor: Color = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer,
+    contentColor: Color = ExtendedTheme.colors.primary,
 ) {
+    // Ignore initial loads. Material owns translation, overshoot and settling.
+    var pulled by remember(state) { mutableStateOf(false) }
     val progress = state.progress
-    // 仅手势下拉过的刷新才展开指示器;程序性刷新(进页预载/静默刷新)不显示,
-    // 避免进入页面时顶部凭空悬一只刷新圆
-    var gesturePulled by remember { mutableStateOf(false) }
-    LaunchedEffect(progress, refreshing) {
-        if (progress > 0f) gesturePulled = true
-        else if (!refreshing) gesturePulled = false
+    SideEffect {
+        if (progress > 0f) pulled = true
+        else if (!refreshing) pulled = false
     }
-    if (progress <= 0f && (!refreshing || !gesturePulled)) return
+    if (progress <= 0f && !(refreshing && pulled)) return
+    FlowRefreshMark(progress, refreshing, modifier.pullRefreshIndicatorTransform(state, false),
+        backgroundColor, contentColor)
+}
 
-    val transition = rememberInfiniteTransition(label = "pullArc")
-    val spin by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1000, easing = LinearEasing)
-        ),
-        label = "pullSpin"
-    )
+@Composable
+internal fun FlowRefreshMark(
+    progress: Float,
+    refreshing: Boolean,
+    modifier: Modifier = Modifier,
+    background: Color = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer,
+    foreground: Color = ExtendedTheme.colors.primary,
+) {
+    val fraction = if (refreshing) 1f else progress.coerceIn(0f, 1f)
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val surface = if (glass) Color.Transparent else background
+    Box(modifier.size(RefreshDiameter).graphicsLayer {
+        alpha = (fraction * 3f).coerceAtMost(1f)
+        scaleX = .7f + .3f * fraction
+        scaleY = scaleX
+    }.background(surface, CircleShape), contentAlignment = Alignment.Center) {
+        if (glass) {
+            GlassPullSpinner(fraction, refreshing)
+        } else if (refreshing) {
+            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = foreground, strokeWidth = 3.dp)
+        } else {
+            CircularProgressIndicator(progress = { fraction }, modifier = Modifier.size(24.dp),
+                color = foreground, strokeWidth = 3.dp, trackColor = Color.Transparent)
+        }
+    }
+}
 
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Surface(
-            shape = CircleShape,
-            color = backgroundColor,
-            elevation = 4.dp,
-            modifier = Modifier.size(40.dp)
-        ) {
-            Canvas(modifier = Modifier.size(40.dp)) {
-                val stroke = 3.5.dp.toPx()
-                val inset = stroke
-                val arcSize = size.minDimension - inset * 2
-                if (refreshing) {
-                    // 刷新中：旋转弧线
-                    drawArc(
-                        color = contentColor,
-                        startAngle = spin,
-                        sweepAngle = 90f,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = androidx.compose.ui.geometry.Size(arcSize, arcSize),
-                        style = Stroke(width = stroke, cap = StrokeCap.Round)
-                    )
-                } else {
-                    // 下拉中：弧线随进度增长
-                    val sweep = 360f * min(progress, 1f)
-                    if (sweep > 2f) {
-                        drawArc(
-                            color = contentColor,
-                            startAngle = -90f,
-                            sweepAngle = sweep,
-                            useCenter = false,
-                            topLeft = Offset(inset, inset),
-                            size = androidx.compose.ui.geometry.Size(arcSize, arcSize),
-                            style = Stroke(width = stroke, cap = StrokeCap.Round)
-                        )
-                    }
-                }
+@Composable
+private fun GlassPullSpinner(fraction: Float, refreshing: Boolean) {
+    val tint = ExtendedTheme.colors.text
+    val phase = if (refreshing) rememberInfiniteTransition(label = "refresh").animateFloat(
+        0f, 8f, infiniteRepeatable(tween(800, easing = LinearEasing)), label = "spokes"
+    ) else null
+    val semantics = if (refreshing) Modifier.progressSemantics() else Modifier.progressSemantics(fraction)
+    Canvas(semantics.size(22.dp)) {
+        val head = phase?.value?.toInt() ?: 0
+        repeat(8) { i ->
+            val opacity = if (refreshing) .22f + .1f * ((i - head + 8) % 8)
+                else .12f + .8f * (fraction * 8 - i).coerceIn(0f, 1f)
+            rotate(i * 45f) {
+                drawLine(tint, Offset(center.x, size.height * .08f), Offset(center.x, size.height * .25f),
+                    strokeWidth = size.width * .115f, cap = StrokeCap.Round, alpha = opacity)
             }
         }
     }

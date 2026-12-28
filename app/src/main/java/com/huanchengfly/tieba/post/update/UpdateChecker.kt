@@ -75,7 +75,7 @@ class UpdateChecker @Inject constructor(
         }
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "Flux/${BuildConfig.VERSION_NAME}")
+            .header("User-Agent", "ProjectFlow/${BuildConfig.VERSION_NAME}")
             .header("Accept", "application/vnd.github+json")
             .build()
         client.newCall(request).execute().use { response ->
@@ -119,20 +119,15 @@ class UpdateChecker @Inject constructor(
         )
     }
 
-    /**
-     * 资产匹配容错：CI 构建产物名为 `Flux-v{版本}+{sha7}.apk`（本地构建无 +sha）。
-     */
+    // Prefer the current brand. Legacy releases and CI builds may use Flux or a +SHA suffix.
     private fun GitHubRelease.findApk(version: String): GitHubAsset? {
-        val exact = "Flux-v$version.apk"
-        return assets.firstOrNull { it.name == exact }
-            ?: assets.firstOrNull {
-                it.name.startsWith("Flux-v$version", ignoreCase = true) &&
-                    it.name.endsWith(".apk", ignoreCase = true)
-            }
-            ?: assets.firstOrNull {
-                it.name.startsWith("Flux-v", ignoreCase = true) &&
-                    it.name.endsWith(".apk", ignoreCase = true)
-            }
+        for (prefix in listOf("ProjectFlow-v", "Flux-v")) {
+            val base = prefix + version
+            assets.firstOrNull { it.name == "$base.apk" }?.let { return it }
+            assets.firstOrNull { it.name.startsWith("$base+") && it.name.endsWith(".apk") }
+                ?.let { return it }
+        }
+        return null
     }
 
     private fun readCache(): UpdateCache? {
@@ -145,7 +140,7 @@ class UpdateChecker @Inject constructor(
     }
 
     companion object {
-        private const val API_BASE = "https://api.github.com/repos/shigurewu/Flux"
+        private const val API_BASE = "https://api.github.com/repos/shigurewu/ProjectFlow"
         private const val CACHE_TTL_MS = 60 * 60 * 1000L // 1h
     }
 }

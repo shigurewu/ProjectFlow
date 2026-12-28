@@ -16,6 +16,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.Icon
 import androidx.compose.material.LocalContentColor
 import androidx.compose.material.icons.Icons
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.GlassSymbols
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,63 +46,10 @@ fun GlassRefreshIndicator(
     state: GlassPullRefreshState,
     modifier: Modifier = Modifier,
 ) {
-    val progress = state.progress
-    val refreshing = state.refreshing
-    if (!refreshing && progress <= 0.01f) return
-
-    val arcColor = ExtendedTheme.colors.primary
-    val chipColor = ExtendedTheme.colors.chip.copy(alpha = 0.85f)
-    val borderColor = ExtendedTheme.colors.divider.copy(alpha = 0.45f)
-    val diameterPx = with(LocalDensity.current) { 34.dp.toPx() }
-
-    val spin = rememberInfiniteTransition(label = "glassRefreshSpin")
-    val spinAngle by spin.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = LinearEasing)
-        ),
-        label = "glassRefreshSpinAngle"
-    )
-
-    val diameter = 34.dp
-    val scale = if (refreshing) 1f else 0.6f + 0.4f * progress
-    val arcSweep = if (refreshing) 280f else 300f * progress
-    val arcRotation = if (refreshing) spinAngle else -90f
-
-    Box(
-        modifier = modifier
-            .offset { IntOffset(0, (state.offsetPx - diameterPx).roundToInt()) }
-            .size(diameter)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(diameter)
-                .clip(CircleShape)
-                .background(chipColor)
-                .border(1.dp, borderColor, CircleShape)
-        )
-        Canvas(modifier = Modifier.size(diameter)) {
-            val stroke = 2.2.dp.toPx()
-            drawArc(
-                color = arcColor,
-                startAngle = arcRotation,
-                sweepAngle = arcSweep,
-                useCenter = false,
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-                topLeft = androidx.compose.ui.geometry.Offset(stroke, stroke),
-                size = androidx.compose.ui.geometry.Size(
-                    size.width - stroke * 2,
-                    size.height - stroke * 2
-                )
-            )
-        }
-    }
+    if (state.offsetPx <= 0f) return
+    FlowRefreshMark(state.progress, state.refreshing, modifier.offset {
+        IntOffset(0, (state.offsetPx - RefreshDiameter.toPx()).roundToInt())
+    })
 }
 
 /**
@@ -111,11 +61,13 @@ fun RefreshCircleIcon(
     spinSignal: Int,
     modifier: Modifier = Modifier,
 ) {
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
     val rotation = remember { Animatable(0f) }
     LaunchedEffect(spinSignal) {
         if (spinSignal > 0) {
             rotation.snapTo(0f)
-            rotation.animateTo(360f, tween(durationMillis = 420))
+            rotation.animateTo(360f, if (glass) androidx.compose.animation.core.spring(0.86f, 390f)
+                else tween(durationMillis = 420, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
             rotation.snapTo(0f)
         }
     }
@@ -131,7 +83,7 @@ fun RefreshCircleIcon(
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.Rounded.Refresh,
+            imageVector = if (glass) GlassSymbols.refresh() else Icons.Rounded.Refresh,
             contentDescription = "刷新",
             modifier = Modifier.size(14.dp),
             tint = contentColor

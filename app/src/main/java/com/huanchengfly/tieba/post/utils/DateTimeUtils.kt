@@ -62,6 +62,18 @@ object DateTimeUtils {
         }
     }
 
+    fun compactReplyTime(timestamp: Long): String? {
+        if (timestamp <= 0L) return null
+        val date = Calendar.getInstance().apply { timeInMillis = fixTimestamp(timestamp) }
+        val today = Calendar.getInstance()
+        val pattern = when {
+            date.get(Calendar.YEAR) != today.get(Calendar.YEAR) -> "yyyy-MM-dd"
+            date.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR) -> "HH:mm"
+            else -> "MM-dd"
+        }
+        return date.format(pattern)
+    }
+
     private fun Calendar.clearTime() {
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)

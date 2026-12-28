@@ -1,10 +1,21 @@
 package com.huanchengfly.tieba.post.ui.page.subposts
 
+import com.huanchengfly.tieba.post.ui.widgets.compose.MenuLabel
+
+import androidx.compose.ui.unit.sp
+import com.huanchengfly.tieba.post.ui.common.TextContentRender
+import com.huanchengfly.tieba.post.ui.page.thread.ReplyFrame
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowPostType
+import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.huanchengfly.tieba.post.ui.widgets.compose.glassSamplingStrength
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -12,16 +23,13 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,14 +38,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.DropdownMenuItem
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowListLayout
+import androidx.compose.animation.core.CubicBezierEasing
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
@@ -58,8 +67,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -98,7 +105,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.BlockTip
 import com.huanchengfly.tieba.post.ui.widgets.compose.BlockableContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.ConfirmDialog
-import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
 import com.huanchengfly.tieba.post.ui.widgets.compose.LoadMoreLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.LongClickMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
@@ -107,12 +113,9 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.NetworkImage
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.UserHeader
-import com.huanchengfly.tieba.post.ui.widgets.compose.debounceClickable
-import com.huanchengfly.tieba.post.ui.widgets.compose.readingPositionOffset
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
-import com.huanchengfly.tieba.post.ui.widgets.compose.states.SubPostsSkeleton
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
 import com.huanchengfly.tieba.post.utils.StringUtil
@@ -191,7 +194,8 @@ internal fun SubPostsContent(
     val navigator = LocalNavigator.current
     val account = LocalAccount.current
 
-    LazyLoad(key = viewModel, loaded = viewModel.initialized) {
+    LaunchedEffect(viewModel, forumId, threadId, postId, subPostId, loadFromSubPost) {
+        if (viewModel.initialized) return@LaunchedEffect
         viewModel.send(
             SubPostsUiIntent.Load(
                 forumId,
@@ -260,103 +264,28 @@ internal fun SubPostsContent(
             "[定位排查 1] 接收到的 targetReplyId=$subPostId，数据条数=${subPosts.size}，列表已就绪，开始高亮"
         )
         highlightSubPostId = subPostId
-        delay(2500)
+        delay(4400)
         highlightSubPostId = 0L
     }
 
-    // ── 滚动：轮询等待列表就绪 → 粗定位 → 量高度 → 像素级居中 ──
-    LaunchedEffect(subPosts, subPostId) {
+    val firstSearchPage = remember(subPostId) { currentPage }
+    var lastRequestedPage by remember(subPostId) { mutableStateOf(0) }
+    LaunchedEffect(subPosts, subPostId, currentPage, isRefreshing, isLoading, hasMore) {
         if (hasCentered || subPostId == 0L) return@LaunchedEffect
-
-        Log.e(
-            "SubPostsLocate",
-            "[定位排查 1] 定位流程启动 targetReplyId=$subPostId，当前数据条数=${subPosts.size}"
-        )
-
-        // 每 100ms 轮询一次；目标不在当前页时自动向后加载，最多多拉 2 页（总时长约 8 秒）
-        var targetIndex = -1
-        var loadPage = currentPage + 1
-        var extraLoads = 0
-        for (attempt in 1..80) {
-            val idx = subPosts.indexOfFirst { it.id == subPostId }
-            val total = lazyListState.layoutInfo.totalItemsCount
-            if (idx >= 0 && total > idx + 2) {
-                targetIndex = idx + 2
-                Log.e(
-                    "SubPostsLocate",
-                    "[定位排查 2] 第 $attempt 次轮询命中：数据下标=$idx，列表下标=$targetIndex，totalItems=$total"
-                )
-                break
-            }
-            // 每 1 秒还没找到，就认为目标在后续页，主动加载下一页
-            if (attempt % 10 == 0 && extraLoads < 2) {
-                extraLoads++
-                Log.e(
-                    "SubPostsLocate",
-                    "[定位排查 2] 目标不在已加载数据中，自动加载第 $loadPage 页（第 $extraLoads 次）"
-                )
-                viewModel.send(
-                    SubPostsUiIntent.LoadMore(
-                        forumId = forumId,
-                        threadId = threadId,
-                        postId = postId,
-                        subPostId = subPostId,
-                        page = loadPage,
-                    )
-                )
-                loadPage++
-            }
-            Log.e(
-                "SubPostsLocate",
-                "[定位排查 2] 第 $attempt 次轮询未就绪：数据下标=$idx，totalItems=$total"
-            )
-            delay(100)
+        val index = subPosts.indexOfFirst { it.id == subPostId }
+        if (index >= 0) {
+            val headerHeight = lazyListState.layoutInfo.visibleItemsInfo
+                .firstOrNull { it.key == "SubPostsHeader" }?.size ?: 0
+            lazyListState.requestScrollToItem(index + 2, scrollOffset = -headerHeight)
+            hasCentered = true
+        } else if (subPosts.isNotEmpty() && !isRefreshing && !isLoading && hasMore &&
+            currentPage < firstSearchPage + 2 && lastRequestedPage < currentPage + 1) {
+            lastRequestedPage = currentPage + 1
+            viewModel.send(SubPostsUiIntent.LoadMore(
+                forumId = forumId, threadId = threadId, postId = postId,
+                subPostId = subPostId, page = currentPage + 1,
+            ))
         }
-        if (targetIndex < 0) {
-            Log.e("SubPostsLocate", "[定位排查 2] 轮询 20 次仍未找到目标，放弃定位")
-            return@LaunchedEffect
-        }
-
-        // 先把目标项滚入可视区（粗定位），否则无法测量它的高度
-        lazyListState.scrollToItem(targetIndex)
-
-        // 再轮询等它被测量出来
-        var measured = false
-        for (attempt in 1..20) {
-            val info = lazyListState.layoutInfo
-            val item = info.visibleItemsInfo.firstOrNull { it.index == targetIndex }
-            if (item != null && item.size > 0) {
-                measured = true
-                break
-            }
-            delay(100)
-        }
-        if (!measured) {
-            Log.e("SubPostsLocate", "[定位排查 3] 目标项未完成测量，放弃精确居中")
-            return@LaunchedEffect
-        }
-
-        val info = lazyListState.layoutInfo
-        val viewport = info.viewportSize.height
-        val item = info.visibleItemsInfo.firstOrNull { it.index == targetIndex }
-        if (item == null || viewport <= 0) {
-            Log.e("SubPostsLocate", "[定位排查 3] viewport=$viewport item=$item，无法居中")
-            return@LaunchedEffect
-        }
-
-        // 中间偏上的“黄金阅读区”:目标项顶边落在 (viewport - itemHeight) * 0.3 处
-        val desiredTop = readingPositionOffset(viewport, item.size)
-        val delta = item.offset - desiredTop
-        Log.e(
-            "SubPostsLocate",
-            "[定位排查 3] viewport=$viewport itemHeight=${item.size} itemOffset=${item.offset} " +
-                    "desiredTop=$desiredTop delta=$delta"
-        )
-
-        // 像素级修正：正数向前滚（内容上移），负数向后滚（内容下移）
-        lazyListState.scrollBy(delta.toFloat())
-        hasCentered = true
-        Log.e("SubPostsLocate", "[定位排查 3] 居中完成，已滚动 delta=$delta")
     }
 
     val confirmDeleteDialogState = rememberDialogState()
@@ -435,8 +364,13 @@ internal fun SubPostsContent(
         isEmpty = subPosts.isEmpty(),
         isError = false,
         isLoading = isRefreshing,
-        loadingScreen = { SubPostsSkeleton() }
+        loadingScreen = { Text("正在加载回复…", color = ExtendedTheme.colors.textSecondary) }
     ) {
+        val glassDesign = LocalFlowDesign.current == FlowDesign.Glass
+        val colors = androidx.compose.material3.MaterialTheme.colorScheme
+        val replyBackground = colors.surface
+        val hasReplyBar = account != null && !LocalContext.current.appPreferences.hideReply
+        val replyBackdrop = if (hasReplyBar && glassSamplingStrength() > 0f) rememberLayerBackdrop { drawRect(replyBackground); drawContent() } else null
         MyScaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
@@ -447,12 +381,13 @@ internal fun SubPostsContent(
                                 id = R.string.title_sub_posts,
                                 it.get { floor })
                         } ?: stringResource(id = R.string.title_sub_posts_default),
-                            fontWeight = FontWeight.Bold, style = MaterialTheme.typography.h6)
+                            fontWeight = FontWeight.SemiBold, maxLines = 1)
                     },
                     navigationIcon = {
-                        IconButton(onClick = onNavigateUp) {
+                        if (!isSheet) BackNavigationIcon(onBackPressed = onNavigateUp)
+                        else IconButton(onClick = onNavigateUp) {
                             Icon(
-                                imageVector = if (isSheet) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
+                                imageVector = Icons.Rounded.Close,
                                 contentDescription = stringResource(id = R.string.btn_close)
                             )
                         }
@@ -478,88 +413,41 @@ internal fun SubPostsContent(
                 )
             },
             bottomBar = {
-                if (account != null && !LocalContext.current.appPreferences.hideReply) {
-                    Column(
-                        modifier = Modifier.background(ExtendedTheme.colors.threadBottomBar)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Avatar(
-                                data = StringUtil.getAvatarUrl(account.portrait),
-                                size = Sizes.Tiny,
-                                contentDescription = account.name,
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .padding(vertical = 8.dp)
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(ExtendedTheme.colors.bottomBarSurface)
-//                                    .clickable {
-//                                        val fid = forum?.get { id } ?: forumId
-//                                        val forumName = forum?.get { name }
-//                                        if (fid != 0L) {
-//                                            showReplyDialog(
-//                                                ReplyArgs(
-//                                                    forumId = fid,
-//                                                    forumName = forumName.toString(),
-//                                                    threadId = threadId,
-//                                                    postId = postId,
-//                                                )
-//                                            )
-//                                        }
-//                                    }
-                                    .debounceClickable(onClick = {
-                                        val fid = forum?.get { id } ?: forumId
-                                        val forumName = forum?.get { name }
-                                        if (fid != 0L) {
-                                            showReplyDialog(
-                                                ReplyArgs(
-                                                    forumId = fid,
-                                                    forumName = forumName.toString(),
-                                                    threadId = threadId,
-                                                    postId = post?.get { id } ?: postId,
-                                                )
-                                            )
-                                        }
-                                    })
-                                    .padding(8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(id = R.string.tip_reply_thread),
-                                    style = MaterialTheme.typography.caption,
-                                    color = ExtendedTheme.colors.onBottomBarSurface,
+                if (hasReplyBar && account != null) {
+                    SubPostReplyBar(
+                        backdrop = replyBackdrop,
+                        lifted = LocalContext.current.appPreferences.liftUpBottomBar,
+                        avatar = {
+                            Avatar(data = StringUtil.getAvatarUrl(account.portrait),
+                                size = Sizes.Tiny, contentDescription = account.name)
+                        },
+                        onReply = {
+                            val fid = forum?.get { id } ?: forumId
+                            if (fid != 0L) {
+                                showReplyDialog(
+                                    ReplyArgs(
+                                        forumId = fid,
+                                        forumName = forum?.get { name }.toString(),
+                                        threadId = threadId,
+                                        postId = post?.get { id } ?: postId,
+                                    )
                                 )
                             }
                         }
-
-                        Box(
-                            modifier = Modifier
-                                .requiredHeightIn(min = if (LocalContext.current.appPreferences.liftUpBottomBar) 16.dp else 0.dp)
-                        ) {
-                            Spacer(
-                                modifier = Modifier
-                                    .windowInsetsBottomHeight(WindowInsets.navigationBars)
-                            )
-                        }
-                    }
+                    )
                 }
             }
         ) { paddingValues ->
+            val bottomSpace = when {
+                !hasReplyBar -> WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                glassDesign -> paddingValues.calculateBottomPadding()
+                else -> 0.dp // Pixel already consumes the bar in the viewport.
+            }
             LoadMoreLayout(
-                modifier = Modifier.padding(paddingValues),
-                // 有回复栏时容器底缘即栏上沿(胶囊从栏后滑出、停在栏上方 8dp);
-                // 无回复栏时容器直达屏幕底,需额外避开系统导航栏
-                indicatorBottomInset = if (account != null && !LocalContext.current.appPreferences.hideReply) {
-                    8.dp
-                } else {
-                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp
-                },
+                modifier = if (glassDesign) {
+                    Modifier.padding(top = paddingValues.calculateTopPadding()).then(if (replyBackdrop != null) Modifier.layerBackdrop(replyBackdrop) else Modifier)
+                } else Modifier.padding(paddingValues),
+                indicatorBottomInset = bottomSpace + 8.dp,
                 isLoading = isLoading,
                 onLoadMore = {
                     viewModel.send(
@@ -576,7 +464,10 @@ internal fun SubPostsContent(
                 lazyListState = lazyListState,
                 isEmpty = post == null && subPosts.isEmpty(),
             ) {
-                MyLazyColumn(state = lazyListState) {
+                MyLazyColumn(
+                    state = lazyListState,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = bottomSpace),
+                ) {
                     item(key = "Post$postId") {
                         post?.let {
                             Column {
@@ -647,7 +538,7 @@ internal fun SubPostsContent(
                     itemsIndexed(
                         items = subPosts,
                         key = { _, subPost -> subPost.id }
-                    ) { index, item ->
+                    ) { _, item ->
                         SubPostItem(
                             item = item,
                             highlighted = item.id == highlightSubPostId,
@@ -697,16 +588,6 @@ internal fun SubPostsContent(
                                 confirmDeleteDialogState.show()
                             },
                         )
-                        if (index < subPosts.lastIndex) {
-                            // 扁平列表用发丝线分隔:高密度,替代卡片分块
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 24.dp)
-                                    .height(0.5.dp)
-                                    .background(ExtendedTheme.colors.divider.copy(alpha = 0.6f))
-                            )
-                        }
                     }
                 }
             }
@@ -719,11 +600,11 @@ private fun getDescText(
     ipAddress: String?
 ): String {
     val texts = listOfNotNull(
-        time?.let { DateTimeUtils.getRelativeTimeString(App.INSTANCE, it) },
+        time?.let(DateTimeUtils::compactReplyTime),
         ipAddress?.takeIf { it.isNotBlank() }?.let { App.INSTANCE.getString(R.string.text_ip_location, it) }
     )
     if (texts.isEmpty()) return ""
-    return texts.joinToString(" ")
+    return texts.joinToString(" · ")
 }
 
 @Composable
@@ -774,45 +655,40 @@ private fun SubPostItem(
             index = 0
         )
     }
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
     val menuState = rememberMenuState()
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-    ) {
+    Box(Modifier.fillMaxWidth().padding(vertical = if (glass) 0.dp else FlowSpacing.replyOuterPadding)) {
         BlockableContent(
             blocked = blocked,
             blockedTip = { BlockTip(text = { Text(text = stringResource(id = R.string.tip_blocked_sub_post)) }) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
         LongClickMenu(
             menuState = menuState,
             indication = null,
             menuContent = {
                 if (onMenuCopyClick != null) {
-                    DropdownMenuItem(
+                    PlatformMenuItem(
                         onClick = {
                             onMenuCopyClick(contentRenders.joinToString("\n") { it.toString() })
                             menuState.expanded = false
                         }
                     ) {
-                        Text(text = stringResource(id = R.string.menu_copy))
+                        MenuLabel(R.string.menu_copy)
                     }
                 }
                 if (account != null) {
                     if (!context.appPreferences.hideReply) {
-                        DropdownMenuItem(
+                        PlatformMenuItem(
                             onClick = {
                                 onReplyClick(subPost.get())
                                 menuState.expanded = false
                             }
                         ) {
-                            Text(text = stringResource(id = R.string.btn_reply))
+                            MenuLabel(R.string.btn_reply)
                         }
                     }
-                    DropdownMenuItem(
+                    PlatformMenuItem(
                         onClick = {
                             coroutineScope.launch {
                                 TiebaUtil.reportPost(
@@ -824,72 +700,59 @@ private fun SubPostItem(
                             menuState.expanded = false
                         }
                     ) {
-                        Text(text = stringResource(id = R.string.title_report))
+                        MenuLabel(R.string.title_report)
                     }
                 }
                 if (canDelete(subPost.get()) && onMenuDeleteClick != null) {
-                    DropdownMenuItem(
+                    PlatformMenuItem(
                         onClick = {
                             onMenuDeleteClick(subPost.get())
                             menuState.expanded = false
                         }
                     ) {
-                        Text(text = stringResource(id = R.string.title_delete))
+                        MenuLabel(R.string.title_delete)
                     }
                 }
             },
             onClick = { onReplyClick(subPost.get()) }.takeUnless { context.appPreferences.hideReply || account == null }
         ) {
-            // 扁平回复行:无卡片底,发丝线分隔(由列表项之间绘制),高密度对话流
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-            ) {
-                author?.let {
-                    UserHeader(
-                        avatar = {
-                            Avatar(
-                                data = StringUtil.getAvatarUrl(it.get { portrait }),
-                                size = Sizes.Small,
-                                contentDescription = null
-                            )
-                        },
-                        name = {
-                            UserNameText(
-                                userName = StringUtil.getUsernameAnnotatedString(
-                                    LocalContext.current,
-                                    it.get { name },
-                                    it.get { nameShow }
-                                ),
-                                userLevel = it.get { level_id },
-                                isLz = it.get { id } == threadAuthorId,
-                                bawuType = it.get { bawuType },
-                            )
-                        },
-                        desc = {
-                            Text(
-                                text = getDescText(
-                                    subPost.get { time }.toLong(),
-                                    it.get { ip_address })
-                            )
-                        },
-                        onClick = {
-                            onUserClick(it.get())
-                        }
-                    ) {
-                        PostAgreeBtn(
-                            hasAgreed = hasAgreed,
-                            agreeNum = agreeNum,
-                            onClick = { onAgree(subPost.get()) }
-                        )
-                    }
+            val avatar: @Composable () -> Unit = {
+                author?.let { user ->
+                    Avatar(data = StringUtil.getAvatarUrl(user.get { portrait }),
+                        size = if (glass) 34.dp else FlowSpacing.replyAvatar,
+                        contentDescription = stringResource(R.string.user_portrait))
                 }
+            }
+            val username: @Composable () -> Unit = {
+                author?.let { user ->
+                    UserNameText(
+                        userName = StringUtil.getUsernameAnnotatedString(
+                            LocalContext.current, user.get { name }, user.get { nameShow }),
+                        userLevel = user.get { level_id },
+                        isLz = user.get { id } == threadAuthorId,
+                        bawuType = user.get { bawuType }
+                    )
+                }
+            }
+            val metadata = getDescText(subPost.get { time }.toLong(), author?.get { ip_address })
+            val profile = { author?.let { onUserClick(it.get()) }; Unit }
+            val reaction: @Composable () -> Unit = {
+                PostAgreeBtn(hasAgreed, agreeNum, { onAgree(subPost.get()) })
+            }
+            ReplyFrame(
+                readingSurface = false, nestedReply = true, immersive = author == null,
+                portrait = avatar, name = username, metadata = metadata, onProfile = profile,
+                reaction = reaction,
+                header = {
+                    if (author != null) UserHeader(
+                        avatar = avatar, name = username, desc = { Text(metadata) },
+                        avatarSpacing = FlowSpacing.postPadding, onClick = profile
+                    ) { reaction() }
+                }
+            ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .padding(top = 8.dp, start = Sizes.Small + 8.dp)
-                        .fillMaxWidth()
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     contentRenders.fastForEach { render ->
                         if (render is PicContentRender) {
@@ -904,7 +767,7 @@ private fun SubPostItem(
                                 modifier = Modifier
                                     .height(120.dp)
                                     .width(thumbWidth.dp)
-                                    .clip(RoundedCornerShape(6.dp)),
+                                    .clip(if (glass) FlowGlassShapes.control else FlowShapes.control),
                                 photoViewData = render.photoViewData
                                     ?: subPostPhotoViewData.copy(
                                         index = subPostPics.indexOfFirst { it === render }
@@ -912,6 +775,10 @@ private fun SubPostItem(
                                     ),
                                 contentScale = ContentScale.Crop
                             )
+                        } else if (render is TextContentRender) {
+                            render.copy(fontSize = if (glass) 15.sp else FlowPostType.body,
+                                lineHeight = if (glass) 21.sp else FlowPostType.bodyLine,
+                                color = ExtendedTheme.colors.text).Render()
                         } else {
                             render.Render()
                         }
@@ -928,43 +795,21 @@ private fun SubPostItem(
     }
 }
 
-/**
- * 0.8s 单次呼吸遮罩：中性灰细边框 + 极淡贴合底色 + 轻微投影，
- * 渐显到 0.35 处最亮，随后柔和消失（结束后自身透明，相当于移除）。
- */
 @Composable
 private fun HighlightOverlay(modifier: Modifier = Modifier) {
-    val breath = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        breath.snapTo(0f)
-        breath.animateTo(
-            targetValue = 0f,
-            animationSpec = keyframes {
-                durationMillis = 800
-                0f at 0 using LinearEasing
-                1f at 280 using LinearEasing
-                0f at 800 using LinearEasing
-            }
-        )
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val highlight = remember(glass) { Animatable(0f) }
+    LaunchedEffect(glass) {
+        val curve = if (glass) CubicBezierEasing(.25f, .1f, .25f, 1f) else CubicBezierEasing(.2f, 0f, 0f, 1f)
+        highlight.animateTo(1f, tween(if (glass) 180 else 150, easing = curve))
+        delay(2600)
+        highlight.animateTo(0f, tween(1000, easing = curve))
     }
-    // 起始轻微缩小 0.995，随呼吸回到 1.0
-    val scale = 0.995f + 0.005f * breath.value.coerceIn(0f, 1f)
-    Box(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .zIndex(10f)
-            .shadow(
-                elevation = 8.dp,
-                shape = RoundedCornerShape(8.dp),
-                ambientColor = Color(0x26787880),
-                spotColor = Color(0x26787880)
-            )
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color(0x14787880))
-            .border(1.5.dp, Color(0x73787880), RoundedCornerShape(8.dp))
-            .alpha(breath.value)
-    )
+    val bounds = if (glass) Modifier else Modifier
+        .padding(horizontal = FlowSpacing.replyGutter, vertical = FlowSpacing.replyOuterPadding)
+        .clip(LocalFlowListLayout.current.cardShape)
+    Box(modifier.zIndex(1f).then(bounds)
+        .graphicsLayer { alpha = highlight.value }
+        .background(colors.primary.copy(alpha = if (glass) .10f else .14f)))
 }

@@ -1,4 +1,4 @@
-Flux — 第三方贴吧客户端（FluxTie 的修改版本）
+Project Flow（原 Flux）— 第三方贴吧客户端（FluxTie 的修改版本）
 Copyright (C) 2026 ShigureUi <https://github.com/shigurewu>
 
 本程序是自由软件，按 GNU General Public License v3.0 分发，
@@ -23,11 +23,11 @@ Copyright (C) 2026 ShigureUi <https://github.com/shigurewu>
 
 修改声明（GPLv3 §5(a)）
 本仓库在上游基础上进行了修改，修改起始时间为 2026 年 11 月。
-所有修改均为界面与交互层面的局部调整，逐条记录在 CHANGELOG.md 中，
+主要修改包括界面、阅读交互和私信功能，详见 CHANGELOG.md。
 每个发布版本对应仓库内同名的 Git 标签（如 v1.3.13）。
 
 对应源码获取方式：
-  https://github.com/shigurewu/Flux
+  https://github.com/shigurewu/ProjectFlow
 
 ────────────────────────────────────────
 

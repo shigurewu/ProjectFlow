@@ -1,5 +1,8 @@
 package com.huanchengfly.tieba.post.ui.page.threadstore
 
+import com.huanchengfly.tieba.post.ui.widgets.compose.GlassLibraryRow
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 import com.huanchengfly.tieba.post.ui.widgets.compose.fluxListCard
 
 import androidx.compose.foundation.layout.widthIn
@@ -15,12 +18,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material.DropdownMenuItem
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.LocalContentColor
 import androidx.compose.material.Icon
@@ -66,7 +69,6 @@ import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.dpToPxFloat
 import com.huanchengfly.tieba.post.pxToSp
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.page.thread.ThreadPageFrom
@@ -74,9 +76,9 @@ import com.huanchengfly.tieba.post.ui.page.thread.ThreadPageFromStoreExtra
 import com.huanchengfly.tieba.post.ui.page.thread.ThreadSortType
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.ActionItem
-import com.huanchengfly.tieba.post.ui.widgets.compose.PullRefreshLogoIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowRefreshBox
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
-import androidx.compose.material.TextButton
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformInlineAction
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
 import com.huanchengfly.tieba.post.ui.widgets.compose.LoadMoreLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.LongClickMenu
@@ -200,7 +202,7 @@ fun ThreadStorePage(
         scaffoldState.snackbarHostState.showSnackbar(context.getString(R.string.delete_store_success))
     }
     MyScaffold(
-        backgroundColor = Color.Transparent,
+        backgroundColor = androidx.compose.material.MaterialTheme.colors.background,
         scaffoldState = scaffoldState,
         topBar = {
             TitleCentredToolbar(
@@ -233,8 +235,7 @@ fun ThreadStorePage(
                                 .padding(horizontal = 16.dp, vertical = 8.dp).height(48.dp),
                             focusRequester = focusRequester,
                             placeholder = { Text(stringResource(R.string.hint_search_favorites_fields)) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = ExtendedTheme.colors.topBarSurface,
+                            shape = androidx.compose.foundation.shape.CircleShape,
                             showClearWhenUnfocused = true,
                         )
                     }
@@ -263,7 +264,7 @@ fun ThreadStorePage(
             errorScreen = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.tip_favorites_load_failed))
-                    TextButton(onClick = refresh) { Text(stringResource(R.string.btn_reload)) }
+                    PlatformInlineAction(onClick = refresh) { Text(stringResource(R.string.btn_reload)) }
                 }
             },
             emptyScreen = {
@@ -289,7 +290,7 @@ fun ThreadStorePage(
                 }
             }
 
-            Box(modifier = Modifier.pullRefresh(pullRefreshState)) {
+            FlowRefreshBox(pullRefreshState, refreshing, modifier = Modifier.pullRefresh(pullRefreshState)) {
                 LoadMoreLayout(
                     isLoading = !hasQuery && isLoadingMore,
                     onLoadMore = {
@@ -311,11 +312,13 @@ fun ThreadStorePage(
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                             )
                         }
-                        items(
+                        itemsIndexed(
                             items = visibleFavorites,
-                            key = { it.threadId }
-                        ) { info ->
+                            key = { _, value -> value.threadId }
+                        ) { index, info ->
                             StoreItem(
+                                first = index == 0,
+                                last = index == visibleFavorites.lastIndex,
                                 info = info,
                                 onUserClick = {
                                     info.author.lzUid?.let {
@@ -348,7 +351,7 @@ fun ThreadStorePage(
                         }
                         if (!hasQuery && visibleError != null && !refreshing) {
                             item("favorites_retry") {
-                                TextButton(onClick = refresh, modifier = Modifier.fillMaxWidth()) {
+                                PlatformInlineAction(onClick = refresh, modifier = Modifier.fillMaxWidth()) {
                                     Text(stringResource(R.string.tip_favorites_retry))
                                 }
                             }
@@ -356,13 +359,6 @@ fun ThreadStorePage(
                     }
                 }
 
-                PullRefreshLogoIndicator(
-                    refreshing = refreshing,
-                    state = pullRefreshState,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    backgroundColor = ExtendedTheme.colors.pullRefreshIndicator,
-                    contentColor = ExtendedTheme.colors.onPrimary,
-                )
             }
         }
     }
@@ -372,6 +368,8 @@ fun ThreadStorePage(
 @Composable
 private fun StoreItem(
     info: ThreadStoreBean.ThreadStoreInfo,
+    first: Boolean,
+    last: Boolean,
     onUserClick: () -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit,
@@ -381,14 +379,38 @@ private fun StoreItem(
     val isDeleted = remember(info) { info.isDeleted == "1" }
     val textMeasurer = rememberTextMeasurer()
     LongClickMenu(
-        modifier = Modifier.fluxListCard(),
+        modifier = Modifier.fluxListCard(first, last),
+        shape = androidx.compose.ui.graphics.RectangleShape,
         menuContent = {
-            DropdownMenuItem(onClick = onDelete) {
+            PlatformMenuItem(onClick = onDelete) {
                 Text(text = stringResource(id = R.string.title_collect_on))
             }
         },
         onClick = onClick
     ) {
+        if (LocalFlowDesign.current == FlowDesign.Glass) {
+            GlassLibraryRow(
+                last = last,
+                modifier = modifier,
+                avatar = {
+                    Box(Modifier.clickable(onClick = onUserClick)) {
+                        Avatar(data = StringUtil.getAvatarUrl(info.author.userPortrait), size = 42.dp, contentDescription = info.author.name)
+                    }
+                },
+                title = info.title,
+                deleted = isDeleted,
+                details = {
+                    Text(getUsernameAnnotatedString(LocalContext.current, info.author.name ?: "",
+                        info.author.nameShow, ExtendedTheme.colors.textSecondary), Modifier.clickable(onClick = onUserClick),
+                        fontSize = 13.sp, color = ExtendedTheme.colors.textSecondary)
+                    if (hasUpdate) Text(stringResource(R.string.tip_thread_store_update, info.postNo),
+                        fontSize = 13.sp, color = ExtendedTheme.colors.primary)
+                    if (isDeleted) Text(stringResource(R.string.tip_thread_store_deleted),
+                        fontSize = 13.sp, color = ExtendedTheme.colors.textSecondary)
+                }
+            )
+            return@LongClickMenu
+        }
         Column(
             modifier = modifier
                 .padding(16.dp),

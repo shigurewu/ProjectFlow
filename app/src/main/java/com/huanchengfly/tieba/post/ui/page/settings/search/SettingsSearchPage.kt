@@ -1,5 +1,12 @@
 package com.huanchengfly.tieba.post.ui.page.settings.search
 
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import androidx.compose.ui.unit.sp
+import com.huanchengfly.tieba.post.ui.designsystem.glass.GlassSearchSurface
+import com.huanchengfly.tieba.post.ui.theme.flow.GlassSymbols
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,11 +68,13 @@ fun SettingsSearchPage(
     navigator: DestinationsNavigator,
 ) {
     val context = LocalContext.current
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
     }
-    val index = remember { SettingsSearchIndex.build(context) }
-    val results = remember(query.text) { SettingsSearchIndex.search(query.text, index) }
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val index = remember(context, configuration, glass) { SettingsSearchIndex.build(context, glass) }
+    val results = remember(query.text, index) { SettingsSearchIndex.search(query.text, index) }
     val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
@@ -84,13 +93,13 @@ fun SettingsSearchPage(
                     )
                 },
                 actions = {
-                    if (query.text.isNotEmpty()) {
+                    if (!glass && query.text.isNotEmpty()) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(id = R.string.btn_close),
+                            contentDescription = stringResource(id = R.string.button_clear),
                             modifier = Modifier
-                                .size(22.dp)
-                                .debounceClickable(onClick = { query = TextFieldValue("") })
+                                .size(48.dp)
+                                .debounceClickable(onClick = { query = TextFieldValue("") }).padding(13.dp)
                         )
                     }
                 }
@@ -99,6 +108,7 @@ fun SettingsSearchPage(
     ) { contentPadding ->
         if (results.isEmpty()) {
             EmptyState(
+                illustration = com.huanchengfly.tieba.post.ui.widgets.compose.EmptyIllustration.Search,
                 title = stringResource(
                     id = if (query.text.isBlank()) R.string.tip_settings_search_hint else R.string.tip_settings_search_no_result
                 ),
@@ -108,6 +118,7 @@ fun SettingsSearchPage(
             )
         } else {
             LazyColumn(
+                flingBehavior = platformFling(),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(contentPadding),
@@ -147,47 +158,41 @@ private fun SettingsSearchField(
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        textStyle = MaterialTheme.typography.subtitle1.copy(
-            color = ExtendedTheme.colors.onTopBar
-        ),
-        cursorBrush = SolidColor(MaterialTheme.colors.primary),
-        decorationBox = { innerTextField ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(100))
-                    .background(ExtendedTheme.colors.onTopBar.copy(alpha = 0.08f))
-                    .padding(horizontal = 12.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = ExtendedTheme.colors.onTopBarSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Box(modifier = Modifier.weight(1f)) {
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val palette = androidx.compose.material3.MaterialTheme.colorScheme
+    val editor: @Composable () -> Unit = {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = androidx.compose.material3.MaterialTheme.typography.bodyLarge.copy(
+                color = palette.onSurface, fontSize = if (glass) 17.sp else 16.sp
+            ),
+            cursorBrush = SolidColor(palette.primary),
+            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+            decorationBox = { input ->
+                Box(contentAlignment = Alignment.CenterStart) {
                     if (value.text.isEmpty()) {
-                        Text(
-                            text = stringResource(id = R.string.tip_settings_search_hint),
-                            style = MaterialTheme.typography.body2,
-                            color = ExtendedTheme.colors.onTopBarSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Text(stringResource(R.string.tip_settings_search_hint),
+                            color = palette.onSurfaceVariant, maxLines = 1,
+                            fontSize = if (glass) 17.sp else 16.sp, overflow = TextOverflow.Ellipsis)
                     }
-                    innerTextField()
+                    input()
                 }
-            }
-        },
-        modifier = modifier.focusRequester(focusRequester)
-    )
+            },
+        )
+    }
+    if (glass) {
+        GlassSearchSurface(modifier, stringResource(R.string.button_clear), value.text.isNotEmpty(),
+            clear = { onValueChange(TextFieldValue("")) }, editor = editor)
+    } else {
+        Row(modifier.height(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .background(palette.surfaceContainerHigh).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Rounded.Search, null, Modifier.size(22.dp), tint = palette.onSurfaceVariant)
+            Box(Modifier.weight(1f)) { editor() }
+        }
+    }
 }
 
 @Composable
@@ -196,6 +201,18 @@ private fun SettingsSearchResultRow(
     summary: String,
     onClick: () -> Unit,
 ) {
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        Row(Modifier.fillMaxWidth().debounceClickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 17.sp, color = ExtendedTheme.colors.text)
+                if (summary.isNotBlank()) Text(summary, fontSize = 13.sp, color = ExtendedTheme.colors.textSecondary)
+            }
+            Icon(GlassSymbols.next(), null, Modifier.size(20.dp),
+                tint = ExtendedTheme.colors.textSecondary)
+        }
+        return
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

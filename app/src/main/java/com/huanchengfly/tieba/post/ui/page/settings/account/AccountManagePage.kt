@@ -1,6 +1,12 @@
 package com.huanchengfly.tieba.post.ui.page.settings.account
 
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
 import androidx.compose.foundation.layout.PaddingValues
+import kotlinx.collections.immutable.toImmutableMap
+import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
+import com.huanchengfly.tieba.post.utils.StringUtil
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,7 +34,7 @@ import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
 import com.huanchengfly.tieba.post.ui.page.settings.components.AppearanceCard
 import com.huanchengfly.tieba.post.ui.page.settings.components.CardDivider
-import com.huanchengfly.tieba.post.ui.page.settings.components.ListSettingRow
+import com.huanchengfly.tieba.post.ui.page.settings.components.SettingPicker
 import com.huanchengfly.tieba.post.ui.page.settings.components.SectionLabel
 import com.huanchengfly.tieba.post.ui.page.settings.components.SettingRow
 import com.huanchengfly.tieba.post.ui.page.settings.components.TextInputSettingRow
@@ -51,7 +57,7 @@ fun AccountManagePage(
     navigator: DestinationsNavigator,
 ) {
     MyScaffold(
-        backgroundColor = Color.Transparent,
+        backgroundColor = com.huanchengfly.tieba.post.ui.page.settings.components.settingsCanvas,
         topBar = {
             TitleCentredToolbar(
                 title = {
@@ -69,12 +75,36 @@ fun AccountManagePage(
         val account = LocalAccount.current
         val context = LocalContext.current
         LazyColumn(
+            flingBehavior = platformFling(),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
-            // ── 账号操作
+            item {
+                if (account == null) {
+                    AccountIdentity(null, null) { navigator.navigate(LoginPageDestination) }
+                } else {
+                    val accounts = AllAccounts.current
+                    val portraits = accounts.associate { entry ->
+                        val icon: @Composable () -> Unit = {
+                            Avatar(data = StringUtil.getAvatarUrl(entry.portrait),
+                                size = FlowSpacing.replyAvatar, contentDescription = null)
+                        }
+                        entry.id.toString() to icon
+                    }.toImmutableMap()
+                    SettingPicker(
+                        entries = accounts.associate { it.id.toString() to (it.nameShow ?: it.name) },
+                        current = account.id.toString(),
+                        dialogTitle = stringResource(R.string.title_switch_account),
+                        optionIcons = portraits,
+                        onSelect = { AccountUtil.switchAccount(context, it.toInt()) },
+                    ) { open ->
+                        AccountIdentity(account.nameShow ?: account.name,
+                            StringUtil.getAvatarUrl(account.portrait), open)
+                    }
+                }
+            }
             item {
                 SectionLabel(
                     text = stringResource(id = R.string.title_account_group_manage),
@@ -84,37 +114,17 @@ fun AccountManagePage(
             item {
                 AppearanceCard {
                     if (account != null) {
-                        ListSettingRow(
-                            icon = Icons.Outlined.AccountCircle,
-                            title = stringResource(id = R.string.title_switch_account),
-                            entries = AllAccounts.current.associate {
-                                it.id.toString() to (it.nameShow ?: it.name)
-                            },
-                            defaultValue = account.id.toString(),
-                            key = null,
-                            summary = stringResource(
-                                id = R.string.summary_now_account,
-                                account.nameShow ?: account.name
-                            ),
-                            onValueChange = { AccountUtil.switchAccount(context, it.toInt()) }
-                        )
-                    } else {
                         SettingRow(
-                            icon = Icons.Outlined.AccountCircle,
-                            title = stringResource(id = R.string.title_switch_account),
-                            enabled = false
+                            icon = Icons.Outlined.AddCircleOutline,
+                            title = stringResource(id = R.string.title_new_account),
+                            onClick = { navigator.navigate(LoginPageDestination) }
                         )
+                        CardDivider()
                     }
-                    CardDivider()
-                    SettingRow(
-                        icon = Icons.Outlined.AddCircleOutline,
-                        title = stringResource(id = R.string.title_new_account),
-                        onClick = { navigator.navigate(LoginPageDestination) }
-                    )
-                    CardDivider()
                     SettingRow(
                         icon = ImageVector.vectorResource(id = R.drawable.ic_outlined_close_circle_24),
                         title = stringResource(id = R.string.title_exit_account),
+                        enabled = account != null,
                         onClick = { AccountUtil.exit(context) }
                     )
                     CardDivider()

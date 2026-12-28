@@ -1,75 +1,43 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose
 
-import android.widget.Toast
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material.AlertDialog
-import androidx.compose.material.Slider
-import androidx.compose.material.Text
-import androidx.compose.material.TextButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.R
-import com.huanchengfly.tieba.post.utils.appPreferences
+import com.huanchengfly.tieba.post.setCustomTextScale
+import com.huanchengfly.tieba.post.textScaleSettingsAsState
+import kotlinx.coroutines.launch
 
-/**
- * 字号调节对话框。
- *
- * 只在对话框内预览，点“确定”后写入偏好并重启 App 生效——
- * 和原 AppFontSizeActivity 的行为一致，避免运行时改 LocalDensity 带来的兼容问题。
- */
 @Composable
 fun FontScaleDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val initial = runCatching {
-        context.appPreferences.fontScale.coerceIn(0.8f, 1.4f)
-    }.getOrDefault(1f)
-    var scale by remember { mutableStateOf(initial) }
+    val settings by context.textScaleSettingsAsState()
+    val scope = rememberCoroutineScope()
+    var scale by remember(settings.scale) { mutableStateOf(settings.scale.coerceIn(0.85f, 1.5f)) }
+    var saving by remember { mutableStateOf(false) }
 
-    fun applyAndRestart() {
-        runCatching {
-            context.appPreferences.fontScale = scale
-            Toast.makeText(
-                context,
-                R.string.toast_after_change_will_restart,
-                Toast.LENGTH_SHORT
-            ).show()
-            onDismiss()
-            App.INSTANCE.removeAllActivity()
-            context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-                context.startActivity(it)
-            }
-        }
-    }
-
-    AlertDialog(
+    PlatformActionDialog(
+        title = stringResource(R.string.title_custom_font_size),
         onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(id = R.string.title_custom_font_size)) },
-        text = {
-            Column {
-                Text(text = "${(scale * 100).toInt()}%")
-                Slider(
-                    value = scale,
-                    onValueChange = { scale = it },
-                    valueRange = 0.8f..1.4f,
-                    steps = 5
-                )
+        action = stringResource(android.R.string.ok),
+        enabled = !saving,
+        onAction = {
+            if (!saving) {
+                saving = true
+                scope.launch {
+                    if (context.setCustomTextScale(scale)) onDismiss()
+                    saving = false
+                }
             }
         },
-        confirmButton = {
-            TextButton(onClick = { applyAndRestart() }) {
-                Text(text = stringResource(id = android.R.string.ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(id = android.R.string.cancel))
-            }
-        }
-    )
+    ) {
+        Text(text = (scale * 100).toInt().toString() + "%")
+        PlatformSlider(value = scale, onValueChange = { scale = it }, valueRange = 0.85f..1.5f, steps = 5)
+    }
 }

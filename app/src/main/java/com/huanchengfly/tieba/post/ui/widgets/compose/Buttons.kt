@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ButtonColors
@@ -30,6 +33,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 
+internal val LocalGlassStatusActions = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 fun Button(
     onClick: () -> Unit,
@@ -47,6 +52,7 @@ fun Button(
     clickDelayMillis: Long = 500L,
     content: @Composable RowScope.() -> Unit
 ) {
+    val status = LocalGlassStatusActions.current
     val contentColor by colors.contentColor(enabled)
     Surface(
         modifier = Modifier
@@ -67,10 +73,10 @@ fun Button(
     ) {
         CompositionLocalProvider(LocalContentAlpha provides contentColor.alpha) {
             ProvideTextStyle(
-                value = MaterialTheme.typography.button
+                value = if (status) MaterialTheme.typography.button.copy(fontSize = 16.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.button
             ) {
                 Row(
-                    Modifier.padding(contentPadding),
+                    Modifier.then(if (status) Modifier.heightIn(min = 48.dp) else Modifier).padding(contentPadding),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                     content = content
@@ -92,6 +98,7 @@ fun TextButton(
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit
 ) {
+    val status = LocalGlassStatusActions.current
     Button(
         onClick = onClick,
         modifier = modifier,
@@ -100,8 +107,8 @@ fun TextButton(
         shape = shape,
         border = border,
         colors = ButtonDefaults.buttonColors(
-            backgroundColor = color.copy(alpha = 0.1f),
-            contentColor = color,
+            backgroundColor = if (status) Color.Transparent else color.copy(alpha = 0.1f),
+            contentColor = if (status) androidx.compose.material3.MaterialTheme.colorScheme.primary else color,
             disabledBackgroundColor = color.copy(alpha = ContentAlpha.disabled * 0.1f),
             disabledContentColor = color.copy(alpha = ContentAlpha.disabled)
         ),

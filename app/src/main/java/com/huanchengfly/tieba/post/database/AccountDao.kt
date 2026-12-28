@@ -40,6 +40,12 @@ interface AccountDao {
     fun getAllFlow(): Flow<List<Account>>
 
     @Transaction
+    suspend fun deleteAndListRemaining(account: Account): List<Account> {
+        delete(account)
+        return getAll()
+    }
+
+    @Transaction
     suspend fun upsertByUid(account: Account): Long {
         val existing = getByUid(account.uid)
         return if (existing != null) {

@@ -53,10 +53,11 @@ internal fun ListSettingRow(
     summary: String? = null,
     enabled: Boolean = true,
     dialogTitle: String = title,
+    optionIcons: kotlinx.collections.immutable.ImmutableMap<String, @Composable () -> Unit> =
+        kotlinx.collections.immutable.persistentMapOf(),
     onValueChange: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val dialogState = rememberDialogState()
     // 只读收集当前值（key 为 null 时不收集，如切换账号场景）
     val current: String? = if (key != null) {
         val prefs by remember {
@@ -64,17 +65,35 @@ internal fun ListSettingRow(
         }.collectAsState(initial = defaultValue)
         prefs
     } else {
-        null
+        defaultValue
     }
 
-    SettingRow(
-        icon = icon,
-        title = title,
-        summary = summary ?: entries[current] ?: stringResource(id = R.string.summary_not_set),
-        enabled = enabled,
-        onClick = { dialogState.show() },
-    )
+    SettingPicker(entries, current, dialogTitle, optionIcons, onSelect = { value ->
+        key?.let { context.dataStore.putString(it, value) }
+        onValueChange?.invoke(value)
+    }) { open ->
+        SettingRow(
+            icon = icon,
+            title = title,
+            summary = summary ?: entries[current] ?: stringResource(id = R.string.summary_not_set),
+            enabled = enabled,
+            onClick = open,
+        )
+    }
+}
 
+
+@Composable
+internal fun SettingPicker(
+    entries: Map<String, String>,
+    current: String?,
+    dialogTitle: String,
+    optionIcons: kotlinx.collections.immutable.ImmutableMap<String, @Composable () -> Unit>,
+    onSelect: (String) -> Unit,
+    trigger: @Composable (open: () -> Unit) -> Unit,
+) {
+    val dialogState = rememberDialogState()
+    trigger { dialogState.show() }
     Dialog(
         dialogState = dialogState,
         title = { Text(text = dialogTitle) },
@@ -86,11 +105,9 @@ internal fun ListSettingRow(
             itemTitles = entries.values.toImmutableList(),
             itemValues = entries.keys.toImmutableList(),
             selectedPosition = entries.keys.indexOf(current),
+            itemIcons = optionIcons,
             onItemSelected = { _, _, value, _ ->
-                key?.let { k ->
-                    context.dataStore.putString(k, value)
-                }
-                onValueChange?.invoke(value)
+                onSelect(value)
                 dialogState.show = false
             },
             modifier = Modifier.padding(bottom = 16.dp),

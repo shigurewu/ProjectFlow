@@ -1,5 +1,7 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose
 
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
 import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -15,8 +17,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.CircularProgressIndicator
-import androidx.compose.material.LinearProgressIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformLoading
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme as M3
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.progressSemantics
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -155,7 +164,7 @@ private fun CheckingContent() {
             .fillMaxWidth()
             .padding(horizontal = 24.dp)
     ) {
-        CircularProgressIndicator(
+        PlatformLoading(
             strokeWidth = 2.dp,
             color = ExtendedTheme.colors.primary,
             modifier = Modifier.size(20.dp)
@@ -218,7 +227,7 @@ private fun AvailableContent(release: ReleaseInfo) {
                 color = ExtendedTheme.colors.textSecondary,
                 modifier = Modifier
                     .heightIn(max = 240.dp)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(rememberScrollState(), flingBehavior = platformFling())
             )
         }
     }
@@ -226,32 +235,29 @@ private fun AvailableContent(release: ReleaseInfo) {
 
 @Composable
 private fun DownloadingContent(state: UpdateUiState.Downloading) {
-    Column(
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val c = M3.colorScheme
+    val fraction = (state.percent / 100f).coerceIn(0f, 1f)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-    ) {
-        Text(
-            text = if (state.indeterminate) "…" else "${state.percent}%",
-            fontSize = 40.sp,
-            fontWeight = FontWeight.Bold,
-            color = ExtendedTheme.colors.primary
-        )
-        Spacer(modifier = Modifier.height(16.dp))
+        verticalArrangement = Arrangement.spacedBy(FlowSpacing.postPadding)) {
         if (state.indeterminate) {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth(),
-                color = ExtendedTheme.colors.primary,
-                backgroundColor = ExtendedTheme.colors.chip
-            )
+            if (glass) PlatformLoading(Modifier.size(24.dp), color = c.onSurfaceVariant)
+            else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        } else if (glass) {
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(FlowSpacing.postPadding)) {
+                Box(Modifier.weight(1f).height(FlowSpacing.small).progressSemantics(fraction)
+                    .background(c.surfaceContainerHighest, FlowShapes.pill)) {
+                    Spacer(Modifier.fillMaxWidth(fraction).height(FlowSpacing.small)
+                        .background(c.primary, FlowShapes.pill))
+                }
+                Text(state.percent.toString() + "%", style = M3.typography.labelLarge, color = c.onSurfaceVariant)
+            }
         } else {
-            LinearProgressIndicator(
-                progress = state.percent / 100f,
-                modifier = Modifier.fillMaxWidth(),
-                color = ExtendedTheme.colors.primary,
-                backgroundColor = ExtendedTheme.colors.chip
-            )
+            Text(state.percent.toString() + "%", style = M3.typography.displaySmall,
+                fontWeight = FontWeight.Bold, color = c.primary)
+            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -268,16 +274,14 @@ private fun DownloadedContent(release: ReleaseInfo) {
 
 @Composable
 private fun VersionChip(text: String) {
-    Text(
-        text = text,
-        color = ExtendedTheme.colors.onChip,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .clip(RoundedCornerShape(100))
-            .background(ExtendedTheme.colors.chip)
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-    )
+    val c = M3.colorScheme
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        Text(text, color = c.onSurface, style = M3.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    } else {
+        Text(text, color = c.onPrimaryContainer, style = M3.typography.labelLarge,
+            modifier = Modifier.background(c.primaryContainer, FlowShapes.pill)
+                .padding(horizontal = FlowSpacing.postPadding, vertical = FlowSpacing.small))
+    }
 }
 
 /**

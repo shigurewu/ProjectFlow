@@ -1,5 +1,7 @@
 package com.huanchengfly.tieba.post.ui.page.login
 
+import com.huanchengfly.tieba.post.ui.widgets.compose.MenuLabel
+
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebView
@@ -11,15 +13,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.DropdownMenuItem
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
 import androidx.compose.material.Icon
-import androidx.compose.material.LinearProgressIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.BrowserTitle
+import com.huanchengfly.tieba.post.ui.widgets.compose.BrowserMenuIcon
+import com.huanchengfly.tieba.post.ui.widgets.compose.BrowserProgress
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.SnackbarDuration
 import androidx.compose.material.SnackbarHostState
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
@@ -42,7 +45,6 @@ import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.webview.MyWebChromeClient
 import com.huanchengfly.tieba.post.ui.page.webview.MyWebViewClient
-import com.huanchengfly.tieba.post.ui.page.webview.isInternalHost
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.ClickMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
@@ -91,18 +93,13 @@ fun LoginPage(
     val displayPageTitle by remember {
         derivedStateOf {
             pageTitle.ifEmpty {
-                context.getString(R.string.title_default)
+                context.getString(R.string.title_account_login)
             }
         }
     }
     val currentHost by remember {
         derivedStateOf {
             webViewState.lastLoadedUrl?.toUri()?.host.orEmpty().lowercase()
-        }
-    }
-    val isExternalHost by remember {
-        derivedStateOf {
-            currentHost.isNotEmpty() && !isInternalHost(currentHost)
         }
     }
 
@@ -149,52 +146,28 @@ fun LoginPage(
     MyScaffold(
         topBar = {
             Toolbar(
-                title = {
-                    Column {
-                        Text(
-                            text = displayPageTitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (isExternalHost) {
-                            Text(
-                                text = currentHost,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = ExtendedTheme.colors.onTopBarSecondary,
-                                style = MaterialTheme.typography.caption
-                            )
-                        }
-                    }
-                },
+                title = { BrowserTitle(displayPageTitle, currentHost, isLoading, animatedProgress) },
                 navigationIcon = { BackNavigationIcon(onBackPressed = { navigator.navigateUp() }) },
                 actions = {
                     val menuState = rememberMenuState()
                     ClickMenu(
                         menuContent = {
-                            DropdownMenuItem(
+                            PlatformMenuItem(
                                 onClick = {
                                     webViewNavigator.reload()
                                     dismiss()
                                 }
                             ) {
-                                Text(text = stringResource(id = R.string.title_refresh))
+                                MenuLabel(R.string.title_refresh)
                             }
                         },
                         menuState = menuState,
                         triggerShape = CircleShape
                     ) {
-                        Box(
-                            modifier = Modifier.size(48.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = stringResource(id = R.string.btn_more)
-                            )
-                        }
+                        BrowserMenuIcon()
                     }
                 },
+                content = { BrowserProgress(isLoading, animatedProgress) },
             )
         }
     ) { paddingValues ->
@@ -225,12 +198,6 @@ fun LoginPage(
                 chromeClient = remember { MyWebChromeClient(context, coroutineScope) }
             )
 
-            if (isLoading) {
-                LinearProgressIndicator(
-                    progress = animatedProgress,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
         }
     }
 }
@@ -289,10 +256,9 @@ class LoginWebViewClient(
                     }
                     .flowOn(Dispatchers.Main)
                     .collect { account ->
-                        isLoadingAccount = false
-                        AccountUtil.newAccount(account.uid, account) {
-                            if (it >= 0) {
-                                AccountUtil.switchAccount(context, it.toInt())
+                        AccountUtil.login(context, account) { success ->
+                            isLoadingAccount = false
+                            if (success) {
                                 coroutineScope.launch {
                                     snackbarHostState.currentSnackbarData?.dismiss()
                                     snackbarHostState.showSnackbar(

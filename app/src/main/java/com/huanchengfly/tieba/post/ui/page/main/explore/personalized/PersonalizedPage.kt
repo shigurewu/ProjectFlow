@@ -1,6 +1,9 @@
 package com.huanchengfly.tieba.post.ui.page.main.explore.personalized
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -14,8 +17,10 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,8 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import com.huanchengfly.tieba.post.ui.page.main.explore.BindExploreRefresh
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberGlassPullRefreshState
-import com.huanchengfly.tieba.post.ui.widgets.compose.glassPullRefresh
-import com.huanchengfly.tieba.post.ui.widgets.compose.GlassRefreshIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.ExploreRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
@@ -46,7 +50,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +64,7 @@ import com.huanchengfly.tieba.post.api.models.protos.personalized.DislikeReason
 import com.huanchengfly.tieba.post.arch.CommonUiEvent.ScrollToTop.bindScrollToTopEvent
 import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
-import com.huanchengfly.tieba.post.arch.collectPartialAsState
+import androidx.compose.runtime.collectAsState
 import com.huanchengfly.tieba.post.arch.onEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
@@ -79,15 +82,14 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.BlockTip
 import com.huanchengfly.tieba.post.ui.widgets.compose.BlockableContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.Container
 import com.huanchengfly.tieba.post.ui.widgets.compose.ErrorScreen
+import com.huanchengfly.tieba.post.ui.widgets.compose.sharedThreadBounds
 import com.huanchengfly.tieba.post.ui.widgets.compose.FeedCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.feedCardListSpacing
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
 import com.huanchengfly.tieba.post.ui.widgets.compose.LoadMoreLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
-import com.huanchengfly.tieba.post.ui.widgets.compose.SplashState
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -101,54 +103,14 @@ fun PersonalizedPage(
         viewModel.initialized = true
     }
     val navigator = LocalNavigator.current
-    val isRefreshing by viewModel.uiState.collectPartialAsState(
-        prop1 = PersonalizedUiState::isRefreshing,
-        initial = false
-    )
-    val isLoadingMore by viewModel.uiState.collectPartialAsState(
-        prop1 = PersonalizedUiState::isLoadingMore,
-        initial = false
-    )
-    val currentPage by viewModel.uiState.collectPartialAsState(
-        prop1 = PersonalizedUiState::currentPage,
-        initial = 1
-    )
-    val data by viewModel.uiState.collectPartialAsState(
-        prop1 = PersonalizedUiState::data,
-        initial = persistentListOf()
-    )
-    val error by viewModel.uiState.collectPartialAsState(
-        prop1 = PersonalizedUiState::error,
-        initial = null
-    )
-    val refreshPosition by viewModel.uiState.collectPartialAsState(
-        prop1 = PersonalizedUiState::refreshPosition,
-        initial = 0
-    )
-    val hiddenThreadIds by viewModel.uiState.collectPartialAsState(
-        prop1 = PersonalizedUiState::hiddenThreadIds,
-        initial = persistentListOf()
-    )
-    val refreshScope = rememberCoroutineScope()
-    val refreshCompleted by viewModel.uiState.collectPartialAsState(
-        prop1 = PersonalizedUiState::refreshCompleted, initial = 0L)
+    val ui by viewModel.uiState.collectAsState()
     val pullRefreshState = rememberGlassPullRefreshState(
-        refreshCompleted = refreshCompleted,
-        refreshing = isRefreshing,
+        refreshCompleted = ui.refreshCompleted,
+        refreshing = ui.isRefreshing,
         onRefresh = { viewModel.send(PersonalizedUiIntent.Refresh) }
     )
     val lazyListState = rememberLazyListState()
     viewModel.bindScrollToTopEvent(lazyListState = lazyListState)
-    val isEmpty by remember {
-        derivedStateOf {
-            data.isEmpty()
-        }
-    }
-    val isError by remember {
-        derivedStateOf {
-            error != null
-        }
-    }
     var refreshCount by remember {
         mutableIntStateOf(0)
     }
@@ -157,18 +119,18 @@ fun PersonalizedPage(
     }
 
     BindExploreRefresh("personalized", pullRefreshState, lazyListState)
+    val pulling by remember(pullRefreshState) {
+        derivedStateOf { pullRefreshState.isDragging }
+    }
+    LaunchedEffect(pulling) {
+        if (pulling) showRefreshTip = false
+    }
     viewModel.onEvent<PersonalizedUiEvent.RefreshSuccess> {
         refreshCount = it.count
         showRefreshTip = true
     }
 
     // 启动屏就绪信号：动态页作为启动起始页时首页不会组合，
-    // 以动态首屏数据就绪作为启动屏退场信号
-    LaunchedEffect(isRefreshing, data) {
-        if (!isRefreshing && data.isNotEmpty()) {
-            SplashState.markReady()
-        }
-    }
 
     if (showRefreshTip) {
         // 以 refreshCount 为 key：仅在每次刷新成功时回顶一次。
@@ -192,86 +154,84 @@ fun PersonalizedPage(
 //    }
     StateScreen(
         modifier = Modifier.fillMaxSize(),
-        isEmpty = isEmpty,
-        isError = isError,
-        isLoading = isRefreshing,
+        isEmpty = ui.data.isEmpty(),
+        isError = ui.error != null,
+        isLoading = ui.isRefreshing,
         onReload = { viewModel.send(PersonalizedUiIntent.Refresh) },
         errorScreen = {
-            error?.let {
+            ui.error?.let {
                 ErrorScreen(
                     error = it.get()
                 )
             }
         }
     ) {
-        Box(modifier = Modifier.glassPullRefresh(pullRefreshState)) {
-            LoadMoreLayout(
-                isLoading = isLoadingMore,
-                onLoadMore = { viewModel.send(PersonalizedUiIntent.LoadMore(currentPage + 1)) },
-                loadEnd = false,
-                lazyListState = lazyListState,
-                isEmpty = data.isEmpty(),
-                // 真悬浮底栏胶囊浮于内容之上,加载提示胶囊需停在呼吸位上(经典贴底模式为 0)
-                indicatorBottomInset = LocalMainBottomInsets.current,
-            ) {
-                FeedList(
-                    state = lazyListState,
-                    dataProvider = { data },
-                    refreshPositionProvider = { refreshPosition },
-                    hiddenThreadIdsProvider = { hiddenThreadIds },
-                    onItemClick = {
-                        navigator.navigate(
-                            ThreadPageDestination(
-                                it.id,
-                                it.forumId,
-                                threadInfo = it
+        ExploreRefreshBox(pullRefreshState) {
+            val glass = LocalFlowDesign.current == FlowDesign.Glass
+            Column {
+                LoadMoreLayout(
+                    isLoading = ui.isLoadingMore,
+                    onLoadMore = { viewModel.send(PersonalizedUiIntent.LoadMore(ui.currentPage + 1)) },
+                    loadEnd = false,
+                    lazyListState = lazyListState,
+                    isEmpty = ui.data.isEmpty(),
+                    // 真悬浮底栏胶囊浮于内容之上,加载提示胶囊需停在呼吸位上(经典贴底模式为 0)
+                    indicatorBottomInset = LocalMainBottomInsets.current,
+                ) {
+                    FeedList(
+                        state = lazyListState,
+                        dataProvider = { ui.data },
+                        refreshPositionProvider = { ui.refreshPosition },
+                        hiddenThreadIdsProvider = { ui.hiddenThreadIds },
+                        onItemClick = {
+                            navigator.navigate(
+                                ThreadPageDestination(
+                                    it.id,
+                                    it.forumId,
+                                    threadInfo = it
+                                )
                             )
-                        )
-                    },
-                    onItemReplyClick = {
-                        navigator.navigate(
-                            ThreadPageDestination(
-                                it.id,
-                                it.forumId,
-                                scrollToReply = true,
-                                resumeFromFeed = true,
+                        },
+                        onItemReplyClick = {
+                            navigator.navigate(
+                                ThreadPageDestination(
+                                    it.id,
+                                    it.forumId,
+                                    scrollToReply = true,
+                                    resumeFromFeed = true,
+                                )
                             )
-                        )
-                    },
-                    onAgree = {
-                        viewModel.send(
-                            PersonalizedUiIntent.Agree(
-                                it.threadId,
-                                it.firstPostId,
-                                it.agree?.hasAgree ?: 0
+                        },
+                        onAgree = {
+                            viewModel.send(
+                                PersonalizedUiIntent.Agree(
+                                    it.threadId,
+                                    it.firstPostId,
+                                    it.agree?.hasAgree ?: 0
+                                )
                             )
-                        )
-                    },
-                    onDislike = { item, clickTime, reasons ->
-                        viewModel.send(
-                            PersonalizedUiIntent.Dislike(
-                                item.forumInfo?.id ?: 0,
-                                item.threadId,
-                                reasons,
-                                clickTime
+                        },
+                        onDislike = { item, clickTime, reasons ->
+                            viewModel.send(
+                                PersonalizedUiIntent.Dislike(
+                                    item.forumInfo?.id ?: 0,
+                                    item.threadId,
+                                    reasons,
+                                    clickTime
+                                )
                             )
-                        )
-                    },
-                    // 「上次阅读到此处」的刷新入口：与底栏按钮、手动下拉共用同一套圆圈动画
-                    onRefresh = {
-                        pullRefreshState.requestRefresh {
-                            refreshScope.launch { lazyListState.animateScrollToItem(0) }
-                        }
-                    },
-                    onOpenForum = { navigator.navigate(ForumPageDestination(it)) },
-                    onClickUser = { navigator.navigate(UserProfilePageDestination(it.id)) }
-                )
+                        },
+                        // 「上次阅读到此处」的刷新入口：与底栏按钮、手动下拉共用同一套圆圈动画
+                        onRefresh = {
+                            pullRefreshState.requestRefresh {
+                                lazyListState.animateScrollToItem(0)
+                            }
+                        },
+                        onOpenForum = { navigator.navigate(ForumPageDestination(it)) },
+                        onClickUser = { navigator.navigate(UserProfilePageDestination(it.id)) }
+                    )
+                }
             }
-
-            GlassRefreshIndicator(
-                state = pullRefreshState,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
 
             AnimatedVisibility(
                 visible = showRefreshTip,
@@ -281,21 +241,23 @@ fun PersonalizedPage(
                         slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { -it / 2 },
                 modifier = Modifier.align(Alignment.TopCenter)
             ) {
-                RefreshTip(refreshCount = refreshCount)
+                RefreshTip(refreshCount = refreshCount, glass = glass)
             }
         }
     }
 }
 
 @Composable
-private fun BoxScope.RefreshTip(refreshCount: Int) {
+private fun BoxScope.RefreshTip(refreshCount: Int, glass: Boolean) {
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val top = if (glass) com.huanchengfly.tieba.post.ui.page.main.explore.exploreListPadding(0.dp).calculateTopPadding() else 72.dp
     Box(
         modifier = Modifier
-            .padding(top = 72.dp)
+            .padding(top = top)
             .shadow(2.dp, RoundedCornerShape(100))
             .clip(RoundedCornerShape(100))
             .background(
-                color = ExtendedTheme.colors.primary,
+                color = if (glass) colors.surfaceContainerHigh else ExtendedTheme.colors.primary,
                 shape = RoundedCornerShape(100)
             )
             .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -303,7 +265,7 @@ private fun BoxScope.RefreshTip(refreshCount: Int) {
     ) {
         Text(
             text = stringResource(id = R.string.toast_feed_refresh, refreshCount),
-            color = ExtendedTheme.colors.onAccent
+            color = if (glass) colors.onSurface else ExtendedTheme.colors.onAccent
         )
     }
 }
@@ -330,7 +292,7 @@ private fun FeedList(
         state = state,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(feedCardListSpacing()),
-        contentPadding = PaddingValues(top = 4.dp, bottom = LocalMainBottomInsets.current),
+        contentPadding = com.huanchengfly.tieba.post.ui.page.main.explore.exploreListPadding(LocalMainBottomInsets.current),
         modifier = Modifier.fillMaxWidth(),
     ) {
         itemsIndexed(
@@ -365,11 +327,12 @@ private fun FeedList(
                             blockedTip = { BlockTip(text = { Text(text = stringResource(id = R.string.tip_blocked_thread)) }) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 6.dp, horizontal = 10.dp)
                         ) {
                             Column {
                                 FeedCard(
                                     item = item,
+                                    modifier = Modifier.sharedThreadBounds(item.get { id }),
+                                    discoverySurface = true,
                                     onClick = onItemClick,
                                     onClickReply = onItemReplyClick,
                                     onAgree = onAgree,
@@ -402,28 +365,31 @@ private fun FeedList(
 }
 
 @Composable
-private fun RefreshTip(
-    onRefresh: () -> Unit
-) {
-    Row(
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onRefresh)
-            .padding(8.dp),
+private fun RefreshTip(onRefresh: () -> Unit) {
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp, start = 12.dp, end = 12.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = Icons.Rounded.Refresh,
-            contentDescription = null
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        Text(
-            text = stringResource(id = R.string.tip_refresh),
-            style = MaterialTheme.typography.subtitle1
-        )
+        androidx.compose.material3.Surface(
+            onClick = onRefresh,
+            shape = if (glass) com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes.control else com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.pill,
+            color = if (glass) colors.surfaceContainerLow else colors.primaryContainer,
+            contentColor = if (glass) colors.onSurfaceVariant else colors.onPrimaryContainer,
+            border = if (glass) androidx.compose.foundation.BorderStroke(0.5.dp, colors.outlineVariant) else null,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+            ) {
+                androidx.compose.material3.Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
+                androidx.compose.material3.Text(
+                    stringResource(R.string.tip_refresh),
+                    style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
     }
 }
-
-
-

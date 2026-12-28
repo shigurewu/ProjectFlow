@@ -1,5 +1,9 @@
 package com.huanchengfly.tieba.post.ui.page.search.user
 
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.widgets.compose.GlassDirectoryRow
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,7 +14,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.huanchengfly.tieba.post.ui.widgets.compose.GroupedListHeading
+import com.huanchengfly.tieba.post.ui.widgets.compose.fluxListCard
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
@@ -32,12 +38,11 @@ import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.page.search.SearchUiEvent
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
-import com.huanchengfly.tieba.post.ui.widgets.compose.PullRefreshLogoIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowRefreshBox
 import com.huanchengfly.tieba.post.ui.widgets.compose.Chip
 import com.huanchengfly.tieba.post.ui.widgets.compose.ErrorScreen
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
@@ -123,7 +128,7 @@ fun SearchUserPage(
             }
         }
     ) {
-        Box(
+        FlowRefreshBox(pullRefreshState, isRefreshing,
             modifier = Modifier
                 .fillMaxSize()
                 .pullRefresh(pullRefreshState)
@@ -131,17 +136,7 @@ fun SearchUserPage(
             MyLazyColumn(modifier = Modifier.fillMaxSize()) {
                 if (showExactMatchResult) {
                     stickyHeader(key = "ExactMatchHeader") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(ExtendedTheme.colors.background)
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Chip(
-                                text = stringResource(id = R.string.title_exact_match),
-                                invertColor = true
-                            )
-                        }
+                        GroupedListHeading(stringResource(R.string.title_exact_match))
                     }
                     exactMatch?.let {
                         item(key = "ExactMatch") {
@@ -159,20 +154,12 @@ fun SearchUserPage(
                 }
                 if (showFuzzyMatchResult) {
                     stickyHeader(key = "FuzzyMatchHeader") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(ExtendedTheme.colors.background)
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Chip(
-                                text = stringResource(id = R.string.title_fuzzy_match_user),
-                                invertColor = false
-                            )
-                        }
+                        GroupedListHeading(stringResource(R.string.title_fuzzy_match_user))
                     }
-                    items(fuzzyMatch) {
+                    itemsIndexed(fuzzyMatch) { index, it ->
                         SearchUserItem(
+                            first = index == 0,
+                            last = index == fuzzyMatch.lastIndex,
                             item = it,
                             onClick = {
                                 val id = it.id?.toLongOrNull()
@@ -185,25 +172,26 @@ fun SearchUserPage(
                 }
             }
 
-            PullRefreshLogoIndicator(
-                refreshing = isRefreshing,
-                state = pullRefreshState,
-                modifier = Modifier.align(Alignment.TopCenter),
-                backgroundColor = ExtendedTheme.colors.pullRefreshIndicator,
-                contentColor = ExtendedTheme.colors.onPrimary,
-            )
         }
     }
 }
 
 @Composable
 private fun SearchUserItem(
+    first: Boolean = true,
+    last: Boolean = true,
     item: SearchUserBean.UserBean,
     onClick: () -> Unit,
 ) {
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        GlassDirectoryRow(StringUtil.getAvatarUrl(item.portrait),
+            StringUtil.getUsernameAnnotatedString(LocalContext.current, item.name.orEmpty(), item.showNickname),
+            item.intro, onClick, modifier = Modifier.fluxListCard(first, last), divider = !last)
+        return
+    }
     Row(
         modifier = Modifier
-            .fillMaxWidth()
+            .fluxListCard(first, last)
             .clickable(onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,

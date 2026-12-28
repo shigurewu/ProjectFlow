@@ -64,16 +64,16 @@ fun SeekBar(
         label = "indicatorSize"
     )
 
-    BoxWithConstraints {
-        if (progress >= max) return@BoxWithConstraints
+    BoxWithConstraints(modifier) {
+        if (max <= 0L || constraints.maxWidth <= 0) return@BoxWithConstraints
 
         val boxWidth = constraints.maxWidth.toFloat()
 
         val percentage = remember(progress, max) {
-            progress.coerceAtMost(max).toFloat() / max.toFloat()
+            progress.coerceIn(0L, max).toFloat() / max.toFloat()
         }
 
-        val indicatorOffsetByPercentage = remember(percentage) {
+        val indicatorOffsetByPercentage = remember(percentage, boxWidth) {
             Offset(percentage * boxWidth, 0f)
         }
 
@@ -83,7 +83,7 @@ fun SeekBar(
 
         val finalIndicatorOffset = remember(
             indicatorOffsetByDragState,
-            indicatorOffsetByPercentage,
+            boxWidth, indicatorOffsetByPercentage,
             onGoingDrag
         ) {
             val finalIndicatorPosition = if (onGoingDrag) {
@@ -105,7 +105,7 @@ fun SeekBar(
                 // it negatively to the left.
                 val popupSeekerOffsetXDp = with(LocalDensity.current) {
                     (finalIndicatorOffset.x - popupSize.width / 2)
-                        .coerceIn(0f, (boxWidth - popupSize.width))
+                        .coerceIn(0f, (boxWidth - popupSize.width).coerceAtLeast(0f))
                         .toDp()
                 }
 
@@ -146,7 +146,7 @@ fun SeekBar(
 
             Box(
                 modifier = Modifier
-                    .height(24.dp),
+                    .height(if (enabled) 36.dp else 24.dp),
                 contentAlignment = Alignment.Center
             ) {
                 // SECONDARY PROGRESS
@@ -155,7 +155,7 @@ fun SeekBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.Center),
-                        progress = secondaryProgress.coerceAtMost(max)
+                        progress = secondaryProgress.coerceIn(0L, max)
                             .toFloat() / max.coerceAtLeast(1L).toFloat(),
                         color = secondaryColor
                     )
@@ -169,7 +169,7 @@ fun SeekBar(
 
                     val draggableState = rememberDraggableState(onDelta = { dx ->
                         indicatorOffsetByDragState = Offset(
-                            x = (indicatorOffsetByDragState.x + dx),
+                            x = (indicatorOffsetByDragState.x + dx).coerceIn(0f, boxWidth),
                             y = indicatorOffsetByDragState.y
                         )
 
@@ -187,7 +187,7 @@ fun SeekBar(
                             onDragStarted = { downPosition ->
                                 onGoingDrag = true
                                 indicatorOffsetByDragState =
-                                    indicatorOffsetByDragState.copy(x = downPosition.x)
+                                    indicatorOffsetByDragState.copy(x = downPosition.x.coerceIn(0f, boxWidth))
                                 val newProgress =
                                     (indicatorOffsetByDragState.x / boxWidth) * max
                                 onSeekStarted(newProgress.toLong())
@@ -203,6 +203,7 @@ fun SeekBar(
                     ) {
 
                         Indicator(
+                            color = color,
                             modifier = Modifier
                                 .size(animatedIndicatorSize)
                                 .offset(x = offsetDpX, y = offsetDpY)
@@ -216,7 +217,8 @@ fun SeekBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.Center),
-                    progress = percentage,
+                    backgroundColor = Color.Transparent,
+                    progress = if (onGoingDrag) finalIndicatorOffset.x / boxWidth else percentage,
                     color = color
                 )
             }

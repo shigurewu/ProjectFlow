@@ -1,5 +1,15 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose
 
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -59,28 +69,12 @@ import kotlinx.coroutines.launch
 fun DialogScope.DialogPositiveButton(
     text: String,
     dismissOnClick: Boolean = true,
+    enabled: Boolean = true,
     onClick: () -> Unit = {}
 ) {
-    TextButton(
-        onClick = {
-            onClick()
-            if (dismissOnClick) {
-                dismiss()
-            }
-        },
-        modifier = Modifier
-            .fillMaxWidth(),
-        shape = RoundedCornerShape(100),
-        colors = ButtonDefaults.textButtonColors(
-            backgroundColor = MaterialTheme.colors.secondary,
-            contentColor = MaterialTheme.colors.onSecondary
-        ),
-    ) {
-        Text(
-            text = text,
-            fontSize = 16.sp,
-            modifier = Modifier.padding(vertical = 4.dp),
-        )
+    PlatformDialogAction(text, primary = true, enabled = enabled) {
+        onClick()
+        if (dismissOnClick) dismiss()
     }
 }
 
@@ -89,25 +83,9 @@ fun DialogScope.DialogNegativeButton(
     text: String,
     onClick: (() -> Unit)? = null
 ) {
-    TextButton(
-        onClick = {
-            dismiss()
-            onClick?.invoke()
-        },
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(100),
-        colors = ButtonDefaults.textButtonColors(
-            backgroundColor = ExtendedTheme.colors.text.copy(
-                alpha = 0.1f
-            ),
-            contentColor = ExtendedTheme.colors.text
-        ),
-    ) {
-        Text(
-            text = text,
-            fontSize = 16.sp,
-            modifier = Modifier.padding(vertical = 4.dp),
-        )
+    PlatformDialogAction(text, primary = false) {
+        dismiss()
+        onClick?.invoke()
     }
 }
 
@@ -125,7 +103,8 @@ fun TimePickerDialog(
     cancelText: String = stringResource(id = R.string.button_cancel),
     content: @Composable (DialogScope.() -> Unit) = {},
 ) {
-    var timeVal by remember { mutableStateOf(currentTime) }
+    var timeVal by remember(currentTime, dialogState.show) { mutableStateOf(currentTime) }
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
     Dialog(
         modifier = modifier,
         dialogState = dialogState,
@@ -145,11 +124,13 @@ fun TimePickerDialog(
             TimePicker(
                 currentTime = timeVal,
                 onTimeChanged = {
-                    timeVal = it
-                    onValueChange?.invoke(it)
+                    if (timeVal != it) {
+                        timeVal = it
+                        onValueChange?.invoke(it)
+                    }
                 },
                 is24TimeFormat = is24TimeFormat,
-                modifier = Modifier.height(150.dp)
+                glass = glass
             )
             Spacer(modifier = Modifier.height(16.dp))
         }
@@ -222,23 +203,54 @@ fun ConfirmDialog(
     title: @Composable (DialogScope.() -> Unit)? = null,
     content: @Composable (DialogScope.() -> Unit) = {},
 ) {
-    Dialog(
-        modifier = modifier,
-        dialogState = dialogState,
-        onDismiss = onDismiss,
-        title = title,
-        buttons = {
-            DialogPositiveButton(text = confirmText, onClick = onConfirm)
-            DialogNegativeButton(text = cancelText, onClick = onCancel)
-        },
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-            ProvideTextStyle(value = MaterialTheme.typography.body1) {
-                ProvideContentColor(color = ExtendedTheme.colors.text) {
-                    content()
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        BaseDialog(dialogState = dialogState, onDismiss = onDismiss, direction = DirectionState.CENTER) {
+            val scope = this
+            Column(
+                modifier.padding(horizontal = 24.dp).widthIn(max = 324.dp).fillMaxWidth()
+                    .background(ExtendedTheme.colors.card, FlowGlassShapes.panel)
+                    .border(0.5.dp, ExtendedTheme.colors.divider, FlowGlassShapes.panel)
+                    .padding(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (title != null) {
+                    ProvideTextStyle(MaterialTheme.typography.subtitle1.copy(
+                        textAlign = TextAlign.Center, fontWeight = FontWeight.Bold
+                    )) { title(scope) }
+                }
+                Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState(), flingBehavior = platformFling())) {
+                    ProvideTextStyle(MaterialTheme.typography.body2.copy(textAlign = TextAlign.Center)) {
+                        content(scope)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { scope.DialogNegativeButton(cancelText, onCancel) }
+                    Box(Modifier.weight(1f)) { scope.DialogPositiveButton(confirmText, onClick = onConfirm) }
                 }
             }
         }
+    } else if (dialogState.show) {
+        val scope = DialogScope {
+            dialogState.show = false
+            onDismiss?.invoke()
+        }
+            androidx.compose.material3.AlertDialog(
+                modifier = modifier,
+                onDismissRequest = { scope.dismiss() },
+                title = title?.let { label -> { label(scope) } },
+                text = { content(scope) },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { onConfirm(); scope.dismiss() }) {
+                        androidx.compose.material3.Text(confirmText)
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { scope.dismiss(); onCancel?.invoke() }) {
+                        androidx.compose.material3.Text(cancelText)
+                    }
+                }
+            )
     }
 }
 
@@ -253,6 +265,8 @@ fun PromptDialog(
     modifier: Modifier = Modifier,
     dialogState: DialogState = rememberDialogState(),
     initialValue: String = "",
+    canConfirm: (String) -> Boolean = { true },
+    keyboardType: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
     onValueChange: (newVal: String, oldVal: String) -> Boolean = { _, _ -> true },
     onCancel: (() -> Unit)? = null,
     confirmText: String = stringResource(id = R.string.button_sure_default),
@@ -260,19 +274,40 @@ fun PromptDialog(
     title: @Composable (DialogScope.() -> Unit)? = null,
     content: @Composable (DialogScope.() -> Unit) = {},
 ) {
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    var committed by remember { mutableStateOf(false) }
     var textVal by remember { mutableStateOf(initialValue) }
     // 每次显示时重置输入框内容
     LaunchedEffect(dialogState.show) {
-        textVal = initialValue
+        if (dialogState.show) {
+            committed = false
+            textVal = initialValue
+        }
     }
     Dialog(
         modifier = modifier,
         dialogState = dialogState,
-        onDismiss = onCancel,
+        onDismiss = { if (!committed) onCancel?.invoke() },
         title = title,
         buttons = {
-            DialogPositiveButton(text = confirmText, onClick = { onConfirm.invoke(textVal) })
-            DialogNegativeButton(text = cancelText, onClick = onCancel)
+            val scope = this
+            val submit = {
+                if (canConfirm(textVal) && !committed) {
+                    committed = true
+                    onConfirm(textVal)
+                }
+            }
+            if (glass) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { scope.DialogNegativeButton(cancelText) }
+                    Box(Modifier.weight(1f)) {
+                        scope.DialogPositiveButton(confirmText, enabled = canConfirm(textVal), onClick = submit)
+                    }
+                }
+            } else {
+                DialogPositiveButton(confirmText, enabled = canConfirm(textVal), onClick = submit)
+                DialogNegativeButton(cancelText)
+            }
         },
     ) {
         val focusRequester = remember { FocusRequester() }
@@ -289,24 +324,38 @@ fun PromptDialog(
                     content()
                 }
             }
-            OutlinedTextField(
+            if (glass) {
+                val palette = androidx.compose.material3.MaterialTheme.colorScheme
+                val clear = androidx.compose.ui.graphics.Color.Transparent
+                androidx.compose.material3.TextField(
+                    value = textVal,
+                    onValueChange = { if (onValueChange(it, textVal)) textVal = it },
+                    singleLine = true,
+                    modifier = Modifier.focusRequester(focusRequester).fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, keyboardType = keyboardType),
+                    keyboardActions = KeyboardActions(onDone = { softwareKeyboardController?.hide() }),
+                    colors = androidx.compose.material3.TextFieldDefaults.colors(
+                        focusedContainerColor = palette.surfaceContainerHighest,
+                        unfocusedContainerColor = palette.surfaceContainerHighest,
+                        focusedIndicatorColor = clear, unfocusedIndicatorColor = clear,
+                        focusedTextColor = palette.onSurface, unfocusedTextColor = palette.onSurface
+                    )
+                )
+            } else androidx.compose.material3.OutlinedTextField(
                 value = textVal,
                 onValueChange = {
                     if (onValueChange.invoke(it, textVal)) textVal = it
                 },
-                maxLines = 1,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, keyboardType = keyboardType),
                 keyboardActions = KeyboardActions(
                     onDone = { softwareKeyboardController?.hide() }
                 ),
                 modifier = Modifier
                     .focusRequester(focusRequester)
                     .fillMaxWidth(),
-                colors = TextFieldDefaults.outlinedTextFieldColors(
-                    cursorColor = ExtendedTheme.colors.primary,
-                    focusedBorderColor = ExtendedTheme.colors.primary,
-                    focusedLabelColor = ExtendedTheme.colors.primary
-                )
+                shape = com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.item
             )
             LaunchedEffect(focusRequester) {
                 focusRequester.requestFocus()
@@ -383,11 +432,12 @@ fun Dialog(
     content: @Composable (DialogScope.() -> Unit),
 ) {
     val windowWidthSizeClass = LocalWindowSizeClass.current.widthSizeClass
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
     BaseDialog(
         modifier = modifier,
         dialogState = dialogState,
         onDismiss = onDismiss,
-        direction = if (windowWidthSizeClass == WindowWidthSizeClass.Compact) {
+        direction = if (!glass && windowWidthSizeClass == WindowWidthSizeClass.Compact) {
             DirectionState.BOTTOM
         } else {
             DirectionState.CENTER
@@ -395,28 +445,24 @@ fun Dialog(
         cancelable = cancelable,
         cancelableOnTouchOutside = cancelableOnTouchOutside,
     ) {
+        val dialogShape = if (glass) FlowGlassShapes.panel else RoundedCornerShape(28.dp)
         ConstraintLayout(
             modifier = modifier
                 .wrapContentHeight()
                 .animateContentSize()
-                .fillMaxWidth(
-                    fraction = if (windowWidthSizeClass == WindowWidthSizeClass.Compact) {
-                        1f
-                    } else {
-                        0.6f
-                    }
-                )
+                .widthIn(max = if (glass) 380.dp else 560.dp)
+                .fillMaxWidth()
                 .padding(16.dp)
                 .background(
-                    color = ExtendedTheme.colors.windowBackground,
-                    shape = RoundedCornerShape(24.dp)
+                    color = if (glass) ExtendedTheme.colors.card else ExtendedTheme.colors.windowBackground,
+                    shape = dialogShape
                 )
                 .then(
-                    if (ExtendedTheme.colors.isNightMode) Modifier.border(
-                        0.5.dp, ExtendedTheme.colors.divider, RoundedCornerShape(24.dp)
+                    if (glass) Modifier.border(
+                        0.5.dp, ExtendedTheme.colors.divider, dialogShape
                     ) else Modifier
                 )
-                .padding(vertical = 24.dp),
+                .padding(vertical = if (glass) 16.dp else 24.dp),
         ) {
             val (titleRef, contentRef, buttonsRef) = createRefs()
             Column(
@@ -437,9 +483,9 @@ fun Dialog(
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 24.dp)
-                            .align(Alignment.CenterHorizontally)
+                            .align(if (glass) Alignment.CenterHorizontally else Alignment.Start)
                     ) {
-                        ProvideTextStyle(value = MaterialTheme.typography.h6.copy(fontWeight = FontWeight.Bold)) {
+                        ProvideTextStyle(value = if (glass) androidx.compose.material3.MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold) else androidx.compose.material3.MaterialTheme.typography.headlineSmall) {
                             title()
                         }
                     }

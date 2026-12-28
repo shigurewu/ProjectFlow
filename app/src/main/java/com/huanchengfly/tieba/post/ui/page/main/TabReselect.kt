@@ -1,6 +1,6 @@
 package com.huanchengfly.tieba.post.ui.page.main
 
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.*
 
 /**
  * 再次点击当前底栏标签时发出的信号。
@@ -14,3 +14,16 @@ data class TabReselectSignal(
 )
 
 val LocalTabReselect = compositionLocalOf { TabReselectSignal() }
+
+/** Ignore events from before this page entered composition, including restored tabs. */
+@Composable
+internal fun OnTabReselected(id: String, active: Boolean, action: () -> Unit) {
+    val signal = LocalTabReselect.current
+    var handled by remember(id) { mutableIntStateOf(signal.tick) }
+    val latestAction by rememberUpdatedState(action)
+    LaunchedEffect(signal, active) {
+        if (handled == signal.tick) return@LaunchedEffect
+        handled = signal.tick
+        if (active && signal.tabId == id) latestAction()
+    }
+}

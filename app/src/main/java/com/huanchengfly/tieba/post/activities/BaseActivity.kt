@@ -6,7 +6,6 @@ import android.app.Activity
 import android.app.Dialog
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.content.res.Resources
 import android.graphics.Color
 import android.os.Bundle
 import android.text.TextUtils
@@ -29,6 +28,8 @@ import com.gyf.immersionbar.ImmersionBar
 import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.App.Companion.INSTANCE
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.dataStore
+import com.huanchengfly.tieba.post.getBoolean
 import com.huanchengfly.tieba.post.ui.common.theme.interfaces.ExtraRefreshable
 import com.huanchengfly.tieba.post.ui.common.theme.utils.ThemeUtils
 import com.huanchengfly.tieba.post.ui.widgets.VoicePlayerView
@@ -67,16 +68,22 @@ abstract class BaseActivity<VB : ViewBinding> : AppCompatActivity(), ExtraRefres
         isActivityRunning = false
     }
 
-    //禁止app字体大小跟随系统字体大小调节
-    override fun getResources(): Resources {
-        val fontScale = appPreferences.fontScale
-        val resources = super.getResources()
-        if (resources.configuration.fontScale != fontScale) {
-            val configuration = resources.configuration
-            configuration.fontScale = fontScale
-            resources.updateConfiguration(configuration, resources.displayMetrics)
+    protected open val managesFontScaleInCompose: Boolean = false
+
+    override fun attachBaseContext(newBase: android.content.Context) {
+        if (managesFontScaleInCompose) {
+            super.attachBaseContext(newBase)
+            return
         }
-        return resources
+        val preferences = AppPreferencesUtils.getInstance(newBase.applicationContext)
+        val scale = com.huanchengfly.tieba.post.safeTextScale(preferences.fontScale)
+        val followSystem = newBase.dataStore.getBoolean("flow_system_scale", scale == 1f)
+        val context = if (followSystem) newBase else {
+            val configuration = android.content.res.Configuration(newBase.resources.configuration)
+            configuration.fontScale = scale
+            newBase.createConfigurationContext(configuration)
+        }
+        super.attachBaseContext(context)
     }
 
     protected fun showDialog(dialog: Dialog): Boolean {

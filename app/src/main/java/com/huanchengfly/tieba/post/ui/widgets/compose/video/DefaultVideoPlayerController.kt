@@ -71,7 +71,7 @@ internal class DefaultVideoPlayerController(
     @SuppressLint("StateFlowValueCalledInComposition")
     @Composable
     fun <T> collect(filter: VideoPlayerState.() -> T): State<T> {
-        return remember(filter) {
+        return remember(this, filter) {
             _state.map { it.filter() }
         }.collectAsState(
             initial = _state.value.filter()
@@ -168,13 +168,9 @@ internal class DefaultVideoPlayerController(
 
     private val previewSeekDebouncer = FlowDebouncer<Long>(200L)
 
-    init {
-        exoPlayer.playWhenReady = initialState.isPlaying
-
-        coroutineScope.launch {
-            previewSeekDebouncer.collect { position ->
-                previewExoPlayer.seekTo(position)
-            }
+    private val previewJob = coroutineScope.launch {
+        previewSeekDebouncer.collect { position ->
+            _previewExoPlayer?.seekTo(position)
         }
     }
 
@@ -206,7 +202,8 @@ internal class DefaultVideoPlayerController(
             exoPlayer.seekTo(0)
         }
         exoPlayer.playWhenReady = true
-         coroutineScope.launch {
+        cancelAutoHideControls()
+        autoHideControllerJob = coroutineScope.launch {
             delay(200)
             hideControls()
         }
@@ -227,7 +224,8 @@ internal class DefaultVideoPlayerController(
             // Currently animating
             return
         }
-        val target = (exoPlayer.currentPosition + 10_000).coerceAtMost(exoPlayer.duration)
+        val duration = exoPlayer.duration.takeIf { it > 0 } ?: return
+        val target = (exoPlayer.currentPosition + 10_000).coerceAtMost(duration)
         exoPlayer.seekTo(target)
         updateDurationAndPosition()
         _state.set { copy(quickSeekAction = QuickSeekAction.forward()) }
@@ -245,7 +243,8 @@ internal class DefaultVideoPlayerController(
     }
 
     override fun seekTo(position: Long) {
-        exoPlayer.seekTo(position)
+        val duration = exoPlayer.duration.takeIf { it > 0 } ?: return
+        exoPlayer.seekTo(position.coerceIn(0L, duration))
         updateDurationAndPosition()
     }
 
@@ -346,6 +345,7 @@ internal class DefaultVideoPlayerController(
     }
 
     fun playerViewAvailable(playerView: PlayerView) {
+        if (this.playerView !== playerView) this.playerView?.player = null
         this.playerView = playerView
         playerView.player = exoPlayer
         playerView.setBackgroundColor(videoPlayerBackgroundColor)
@@ -362,7 +362,7 @@ internal class DefaultVideoPlayerController(
     fun previewSeekTo(position: Long) {
         // position is very accurate. Thumbnail doesn't have to be.
         // Roll to the nearest "even" integer.
-        val seconds = position.toInt() / 1000
+        val seconds = position.coerceAtLeast(0L) / 1000L
         val nearestEven = (seconds - seconds.rem(2)).toLong()
         coroutineScope.launch {
             previewSeekDebouncer.put(nearestEven * 1000)
@@ -377,8 +377,14 @@ internal class DefaultVideoPlayerController(
     override fun release() {
         Log.i("VideoPlayerController", "$this is release. is released $released")
         if (released.compareAndSet(false, true)) {
-            exoPlayer.release()
-            previewExoPlayer.release()
+            previewJob.cancel()
+            updateDurationAndPositionJob?.cancel()
+            cancelAutoHideControls()
+            playerView?.player = null
+            playerView = null
+            _exoPlayer?.removeListener(playerListener)
+            _exoPlayer?.release()
+            _previewExoPlayer?.release()
             _exoPlayer = null
             _previewExoPlayer = null
         }

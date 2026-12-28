@@ -1,5 +1,11 @@
 package com.huanchengfly.tieba.post.ui.page.user.edit
 
+import com.huanchengfly.tieba.post.ui.theme.flow.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
+
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
@@ -8,12 +14,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,16 +31,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.Card
 import androidx.compose.material.Icon
-import androidx.compose.material.IconButton
-import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Scaffold
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,24 +56,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.constraintlayout.compose.ConstraintLayout
-import androidx.constraintlayout.compose.Dimension
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
 import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
 import com.github.panpf.sketch.compose.AsyncImage
 import com.eygraber.compose.placeholder.material.placeholder
-import com.stoyanvuchev.systemuibarstweaker.SystemBarStyle
-import com.stoyanvuchev.systemuibarstweaker.rememberSystemUIBarsTweaker
 import com.huanchengfly.tieba.post.R
-import com.huanchengfly.tieba.post.activities.BaseActivity
+import com.huanchengfly.tieba.post.arch.BaseComposeActivity
 import com.huanchengfly.tieba.post.arch.collectIn
 import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.theme.compose.TiebaLiteTheme
 import com.huanchengfly.tieba.post.ui.common.theme.utils.ThemeUtils
 import com.huanchengfly.tieba.post.ui.widgets.compose.ActionItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
@@ -81,7 +75,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.BaseTextField
 import com.huanchengfly.tieba.post.ui.widgets.compose.CounterTextField
 import com.huanchengfly.tieba.post.ui.widgets.compose.Dialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogNegativeButton
-import com.huanchengfly.tieba.post.ui.widgets.compose.Toolbar
+import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.picker.ListSinglePicker
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.utils.AccountUtil
@@ -89,7 +83,6 @@ import com.huanchengfly.tieba.post.utils.ColorUtils
 import com.huanchengfly.tieba.post.utils.PermissionUtils
 import com.huanchengfly.tieba.post.utils.PickMediasRequest
 import com.huanchengfly.tieba.post.utils.StringUtil
-import com.huanchengfly.tieba.post.utils.ThemeUtil
 import com.huanchengfly.tieba.post.utils.registerPickMediasLauncher
 import com.huanchengfly.tieba.post.utils.requestPermission
 import com.huanchengfly.tieba.post.utils.shouldUsePhotoPicker
@@ -104,7 +97,7 @@ import kotlinx.coroutines.flow.onEach
 import java.io.File
 
 @AndroidEntryPoint
-class EditProfileActivity : BaseActivity<Nothing>() {
+class EditProfileActivity : BaseComposeActivity() {
     private val uCropLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             if (it.resultCode == Activity.RESULT_OK) {
@@ -178,35 +171,13 @@ class EditProfileActivity : BaseActivity<Nothing>() {
         )
     }
     private val handler = Handler(Looper.getMainLooper())
-    override val isNeedImmersionBar: Boolean
-        get() = false
+    @Composable
+    override fun Content() {
+        PageEditProfile(viewModel, onBackPressed = { onBackPressedDispatcher.onBackPressed() })
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        setContent {
-            TiebaLiteTheme {
-                val systemUIBarsTweaker = rememberSystemUIBarsTweaker()
-                SideEffect {
-                    val statusBarDarkIcons = ThemeUtil.isStatusBarFontDark()
-                    val navigationBarDarkIcons = ThemeUtil.isNavigationBarFontDark()
-
-                    systemUIBarsTweaker.tweakStatusBarStyle(
-                        SystemBarStyle(
-                            color = Color.Transparent,
-                            darkIcons = statusBarDarkIcons
-                        )
-                    )
-                    systemUIBarsTweaker.tweakNavigationBarStyle(
-                        SystemBarStyle(
-                            color = Color.Transparent,
-                            darkIcons = navigationBarDarkIcons
-                        )
-                    )
-                }
-                PageEditProfile(viewModel, onBackPressed = { onBackPressed() })
-            }
-        }
         handler.post {
             intents.onEach(viewModel::send).launchIn(lifecycleScope)
         }
@@ -281,186 +252,109 @@ fun EditProfileCard(
     color: Color = ExtendedTheme.colors.background,
 ) {
     val context = LocalContext.current
-    Card(elevation = 0.dp, backgroundColor = color) {
-        Column(
-            modifier = Modifier
-                .padding(dimensionResource(id = R.dimen.card_margin))
-                .fillMaxWidth()
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .align(Alignment.CenterHorizontally)
-                    .placeholder(visible = loading, color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f))
-            ) {
-                AsyncImage(
-                    imageUri = StringUtil.getAvatarUrl(portrait),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize()
-                )
-                IconButton(
-                    modifier = Modifier
-                        .background(color = Color(0x77000000))
-                        .fillMaxSize(),
-                    onClick = {
-                        onUploadPortrait?.invoke()
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PhotoCamera,
-                        contentDescription = stringResource(id = R.string.upload_portrait),
-                        modifier = Modifier
-                            .size(24.dp)
-                            .align(Alignment.Center),
-                        tint = Color.White
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(24.dp))
-            ConstraintLayout(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                val (
-                    nameTitle,
-                    nameContent,
-                    nickNameTitle,
-                    nickNameContent,
-                    sexTitle,
-                    sexContent,
-                    introTitle,
-                    introContent,
-                ) = createRefs()
-
-                val titleEndBarrier = createEndBarrier(
-                    nameTitle,
-                    nickNameTitle,
-                    sexTitle,
-                    introTitle,
-                    margin = 24.dp
-                )
-
-                Text(
-                    text = stringResource(id = R.string.title_username),
-                    color = ExtendedTheme.colors.textDisabled,
-                    modifier = Modifier.constrainAs(nameTitle) {
-                        top.linkTo(parent.top)
-                        bottom.linkTo(nameContent.bottom)
-                        start.linkTo(parent.start)
-                    }
-                )
-                Text(
-                    text = name,
-                    color = ExtendedTheme.colors.textDisabled,
-                    modifier = Modifier
-                        .constrainAs(nameContent) {
-                            top.linkTo(nameTitle.top)
-                            bottom.linkTo(nameTitle.bottom)
-                            start.linkTo(titleEndBarrier)
-                            end.linkTo(parent.end)
-                            width = Dimension.fillToConstraints
-                        }
-                        .placeholder(visible = loading, color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f))
-                )
-
-                Text(
-                    text = stringResource(id = R.string.title_nickname),
-                    color = ExtendedTheme.colors.textDisabled,
-                    modifier = Modifier.constrainAs(nickNameTitle) {
-                        top.linkTo(nameTitle.bottom, margin = 16.dp)
-                        start.linkTo(parent.start)
-                    }
-                )
-                Row(
-                    modifier = Modifier
-                        .constrainAs(nickNameContent) {
-                            top.linkTo(nickNameTitle.top)
-                            bottom.linkTo(nickNameTitle.bottom)
-                            start.linkTo(titleEndBarrier)
-                            end.linkTo(parent.end)
-                            width = Dimension.fillToConstraints
-                        }
-                        .placeholder(visible = loading, color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f))
-                ) {
-                    BaseTextField(
-                        value = nickName,
-                        onValueChange = { onNickNameChange?.invoke(it) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        maxLines = 1,
-                    )
-                }
-
-                Text(
-                    text = stringResource(id = R.string.profile_sex),
-                    color = ExtendedTheme.colors.textDisabled,
-                    modifier = Modifier.constrainAs(sexTitle) {
-                        top.linkTo(nickNameTitle.bottom, margin = 16.dp)
-                        start.linkTo(parent.start)
-                    }
-                )
-                Row(
-                    modifier = Modifier
-                        .constrainAs(sexContent) {
-                            top.linkTo(sexTitle.top)
-                            bottom.linkTo(sexTitle.bottom)
-                            start.linkTo(titleEndBarrier)
-                            end.linkTo(parent.end)
-                            width = Dimension.fillToConstraints
-                        }
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onModifySex?.invoke() }
-                        .placeholder(visible = loading, color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f))
-                ) {
-                    Text(
-                        text = stringResource(
-                            id = when (sex) {
-                                1 -> R.string.profile_sex_male
-                                2 -> R.string.profile_sex_female
-                                else -> R.string.profile_sex_unset
-                            }
-                        ),
-                        color = ExtendedTheme.colors.text,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        imageVector = ImageVector.vectorResource(id = R.drawable.ic_round_chevron_right),
-                        contentDescription = null,
-                        tint = ExtendedTheme.colors.textSecondary,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .align(Alignment.CenterVertically)
-                    )
-                }
-
-                Text(
-                    text = stringResource(id = R.string.title_intro),
-                    color = ExtendedTheme.colors.textDisabled,
-                    modifier = Modifier.constrainAs(introTitle) {
-                        top.linkTo(sexTitle.bottom, margin = 16.dp)
-                        start.linkTo(parent.start)
-                    }
-                )
-                CounterTextField(
-                    value = intro,
-                    onValueChange = { onIntroChange?.invoke(it) },
-                    maxLength = 500,
-                    countWhitespace = false,
-                    onLengthBeyondRestrict = { context.toastShort(R.string.toast_intro_length_beyond_restrict) },
-                    placeholder = { Text(text = stringResource(id = R.string.tip_no_intro)) },
-                    modifier = Modifier
-                        .constrainAs(introContent) {
-                            top.linkTo(introTitle.top)
-                            start.linkTo(titleEndBarrier)
-                            end.linkTo(parent.end)
-                            width = Dimension.fillToConstraints
-                        }
-                        .placeholder(visible = loading, color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f)),
-                )
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val palette = androidx.compose.material3.MaterialTheme.colorScheme
+    val type = androidx.compose.material3.MaterialTheme.typography
+    val sexLabel = stringResource(when (sex) {
+        1 -> R.string.profile_sex_male
+        2 -> R.string.profile_sex_female
+        else -> R.string.profile_sex_unset
+    })
+    val shimmer = Modifier.placeholder(visible = loading, color = palette.onSurface.copy(alpha = 0.08f))
+    val avatar: @Composable () -> Unit = {
+        Box(Modifier.size(if (glass) 88.dp else 80.dp)) {
+            AsyncImage(imageUri = StringUtil.getAvatarUrl(portrait), contentDescription = null,
+                modifier = Modifier.fillMaxSize().clip(CircleShape).then(shimmer))
+            if (!glass) {
+                Icon(Icons.Rounded.PhotoCamera, null,
+                    Modifier.align(Alignment.BottomEnd).size(32.dp).background(palette.primary, CircleShape)
+                        .padding(FlowSpacing.small), tint = palette.onPrimary)
             }
         }
+    }
+    val nicknameField: @Composable () -> Unit = {
+        BaseTextField(value = nickName, onValueChange = { onNickNameChange?.invoke(it) },
+            modifier = Modifier.fillMaxWidth().then(shimmer), enabled = !loading,
+            singleLine = true, maxLines = 1, textStyle = type.bodyLarge.copy(color = palette.onSurface))
+    }
+    val bio: @Composable () -> Unit = {
+        CounterTextField(value = intro, onValueChange = { onIntroChange?.invoke(it) },
+            maxLength = 500, countWhitespace = false, enabled = !loading,
+            textStyle = type.bodyLarge.copy(color = palette.onSurface),
+            onLengthBeyondRestrict = { context.toastShort(R.string.toast_intro_length_beyond_restrict) },
+            placeholder = { Text(stringResource(R.string.tip_no_intro), color = palette.onSurfaceVariant) },
+            modifier = Modifier.fillMaxWidth().then(shimmer))
+    }
+    if (glass) {
+        Column(Modifier.fillMaxWidth().background(color), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.clip(FlowGlassShapes.item).clickable(enabled = !loading) { onUploadPortrait?.invoke() },
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                avatar()
+                Text(stringResource(R.string.upload_portrait), Modifier.padding(FlowSpacing.postPadding),
+                    color = palette.primary, style = type.bodyMedium)
+            }
+            Column(Modifier.fillMaxWidth().clip(FlowGlassShapes.group).background(ExtendedTheme.colors.card)) {
+                GlassProfileRow(R.string.title_username) {
+                    Text(name, shimmer, color = palette.onSurfaceVariant, style = type.bodyLarge)
+                }
+                GlassProfileRow(R.string.title_nickname) { nicknameField() }
+                GlassProfileRow(R.string.profile_sex, last = true,
+                    modifier = Modifier.clickable(enabled = !loading) { onModifySex?.invoke() }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(sexLabel, Modifier.weight(1f).then(shimmer), color = palette.primary, style = type.bodyLarge)
+                        Icon(ImageVector.vectorResource(R.drawable.ic_round_chevron_right), null, tint = palette.onSurfaceVariant)
+                    }
+                }
+            }
+            Text(stringResource(R.string.title_intro), Modifier.align(Alignment.Start)
+                .padding(horizontal = FlowSpacing.gutter, vertical = FlowSpacing.medium),
+                style = type.labelLarge, color = palette.onSurfaceVariant)
+            Box(Modifier.fillMaxWidth().clip(FlowGlassShapes.group).background(ExtendedTheme.colors.card)
+                .padding(FlowSpacing.gutter)) { bio() }
+        }
+    } else {
+        Column(Modifier.fillMaxWidth().background(color), verticalArrangement = Arrangement.spacedBy(FlowSpacing.postPadding)) {
+            Row(Modifier.fillMaxWidth().clip(FlowShapes.panel).background(palette.primaryContainer)
+                .clickable(enabled = !loading) { onUploadPortrait?.invoke() }.padding(FlowSpacing.gutter),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FlowSpacing.gutter)) {
+                avatar()
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.title_username), style = type.labelMedium, color = palette.onPrimaryContainer)
+                    Text(name, shimmer, style = type.titleLarge, color = palette.onPrimaryContainer)
+                    Text(stringResource(R.string.upload_portrait), style = type.labelLarge, color = palette.onPrimaryContainer)
+                }
+            }
+            PixelProfileField(R.string.title_nickname) { nicknameField() }
+            PixelProfileField(R.string.profile_sex, Modifier.clickable(enabled = !loading) { onModifySex?.invoke() }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(sexLabel, Modifier.weight(1f).then(shimmer), color = palette.onSurface, style = type.bodyLarge)
+                    Icon(Icons.Rounded.ArrowDropDown, null, tint = palette.onSurfaceVariant)
+                }
+            }
+            PixelProfileField(R.string.title_intro) { bio() }
+        }
+    }
+}
+
+@Composable
+private fun GlassProfileRow(label: Int, modifier: Modifier = Modifier, last: Boolean = false, field: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().then(modifier).heightIn(min = FlowSpacing.touch)
+        .padding(horizontal = FlowSpacing.gutter, vertical = FlowSpacing.medium),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+        Text(stringResource(label), Modifier.weight(0.32f), color = ExtendedTheme.colors.text)
+        Box(Modifier.weight(0.68f)) { field() }
+    }
+    if (!last) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = FlowSpacing.gutter),
+        color = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
+private fun PixelProfileField(label: Int, modifier: Modifier = Modifier, field: @Composable () -> Unit) {
+    val palette = androidx.compose.material3.MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().clip(FlowShapes.item).background(palette.surfaceContainerHigh)
+        .then(modifier).padding(FlowSpacing.gutter), verticalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
+        Text(stringResource(label), style = androidx.compose.material3.MaterialTheme.typography.labelLarge, color = palette.primary)
+        field()
     }
 }
 
@@ -483,12 +377,13 @@ fun PageEditProfile(
         var nickName by remember { mutableStateOf(uiState.nickName) }
         Scaffold(
             topBar = {
-                Toolbar(
+                TitleCentredToolbar(
                     title = stringResource(id = R.string.title_activity_edit_profile),
                     navigationIcon = { BackNavigationIcon { onBackPressed() } },
                     actions = {
                         ActionItem(
-                            icon = ImageVector.vectorResource(id = R.drawable.ic_round_save_24),
+                            icon = if (LocalFlowDesign.current == FlowDesign.Glass) Icons.Rounded.Check
+                                else ImageVector.vectorResource(id = R.drawable.ic_round_save_24),
                             contentDescription = stringResource(id = R.string.button_save_profile)
                         ) {
                             if (sex != uiState.sex ||
@@ -522,7 +417,7 @@ fun PageEditProfile(
                     .padding(horizontal = dimensionResource(id = R.dimen.card_margin))
                     .imePadding()
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(rememberScrollState(), flingBehavior = platformFling())
             ) {
                 val dialogState = rememberDialogState()
                 Dialog(
@@ -564,7 +459,7 @@ fun PageEditProfile(
     } else {
         Scaffold(
             topBar = {
-                Toolbar(
+                TitleCentredToolbar(
                     title = stringResource(id = R.string.title_activity_edit_profile),
                     navigationIcon = { BackNavigationIcon { onBackPressed() } }
                 )
@@ -575,7 +470,7 @@ fun PageEditProfile(
                     .padding(contentPadding)
                     .padding(horizontal = dimensionResource(id = R.dimen.card_margin))
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(rememberScrollState(), flingBehavior = platformFling())
             ) {
                 Spacer(modifier = Modifier.height(dimensionResource(id = R.dimen.card_margin)))
                 EditProfileCard(

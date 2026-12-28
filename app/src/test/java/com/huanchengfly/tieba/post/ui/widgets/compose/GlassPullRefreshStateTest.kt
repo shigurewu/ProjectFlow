@@ -8,7 +8,14 @@ import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
 
-class GlassPullRefreshStateTest {
+@org.junit.runner.RunWith(org.junit.runners.Parameterized::class)
+class GlassPullRefreshStateTest(private val glass: Boolean) {
+    companion object {
+        @JvmStatic
+        @org.junit.runners.Parameterized.Parameters(name = "glass={0}")
+        fun designs() = listOf(arrayOf(false), arrayOf(true))
+    }
+
     private class Frames : MonotonicFrameClock {
         private var time = 0L
         override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = onFrame(also { time += 16_666_667 }.time)
@@ -18,7 +25,7 @@ class GlassPullRefreshStateTest {
     @Test fun locksBeforeScrollAndDropsTapsUntilFastCompletion() = runBlocking {
         val scope = scope()
         try {
-            val state = GlassPullRefreshState(72f, 150f, scope)
+            val state = GlassPullRefreshState(72f, 150f, scope, glass)
             val scroll = CompletableDeferred<Unit>()
             var requests = 0
             state.onRefresh = { requests++ }
@@ -44,7 +51,7 @@ class GlassPullRefreshStateTest {
     @Test fun horizontalMotionIsUntouchedAndReverseDragRetractsBeforeList() {
         val scope = scope()
         try {
-            val state = GlassPullRefreshState(72f, 150f, scope)
+            val state = GlassPullRefreshState(72f, 150f, scope, glass)
             val connection = state.connection
             assertEquals(Offset.Zero, connection.onPostScroll(Offset.Zero, Offset(100f, 10f), NestedScrollSource.UserInput))
             assertEquals(0f, state.offsetPx, 0f)
@@ -61,7 +68,7 @@ class GlassPullRefreshStateTest {
     @Test fun releaseOnlyDispatchesOnceAndFailureRetracts() = runBlocking {
         val scope = scope()
         try {
-            val state = GlassPullRefreshState(72f, 150f, scope)
+            val state = GlassPullRefreshState(72f, 150f, scope, glass)
             var requests = 0
             state.onRefresh = { requests++ }
             state.dragBy(90f)
@@ -83,7 +90,7 @@ class GlassPullRefreshStateTest {
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined + pausedFrames)
         try {
-            val state = GlassPullRefreshState(72f, 150f, scope)
+            val state = GlassPullRefreshState(72f, 150f, scope, glass)
             state.dragBy(55f)
             state.release()
             assertTrue(state.isBusy)

@@ -141,6 +141,7 @@ import com.huanchengfly.tieba.post.models.MyInfoBean
 import com.huanchengfly.tieba.post.models.PhotoInfoBean
 import com.huanchengfly.tieba.post.toJson
 import com.huanchengfly.tieba.post.utils.AccountUtil
+import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaNotLoggedInException
 import com.huanchengfly.tieba.post.utils.CuidUtils
 import com.huanchengfly.tieba.post.utils.ImageUtil
 import kotlinx.coroutines.Deferred
@@ -525,14 +526,21 @@ object MixedTiebaApiImpl : ITiebaApi {
         forumId: Long,
         tbs: String?
     ): Flow<CommonResponse> =
-        RetrofitTiebaApi.OFFICIAL_TIEBA_API.removeStoreFlow(
-            threadId.toString(),
-            forumId.toString(),
-            tbs ?: AccountUtil.getLoginInfo()!!.tbs
-        )
+        favoriteRequest(AccountUtil.getSToken()) { token ->
+            RetrofitTiebaApi.OFFICIAL_TIEBA_API.removeStoreFlow(
+                threadId.toString(), forumId.toString(),
+                tbs ?: AccountUtil.getLoginInfo()?.tbs ?: throw TiebaNotLoggedInException(),
+                stoken = token
+            )
+        }
 
     override fun removeStoreFlow(threadId: String): Flow<CommonResponse> =
-        RetrofitTiebaApi.OFFICIAL_TIEBA_API.removeStoreFlow(threadId)
+        favoriteRequest(AccountUtil.getSToken()) { token ->
+            RetrofitTiebaApi.OFFICIAL_TIEBA_API.removeStoreFlow(
+                threadId, tbs = AccountUtil.getLoginInfo()?.tbs ?: throw TiebaNotLoggedInException(),
+                stoken = token
+            )
+        }
 
     override fun addStore(threadId: String, postId: String, tbs: String): Call<CommonResponse> =
         RetrofitTiebaApi.NEW_TIEBA_API.addStore(
@@ -559,15 +567,12 @@ object MixedTiebaApiImpl : ITiebaApi {
         )
 
     override fun addStoreFlow(threadId: Long, postId: Long): Flow<CommonResponse> =
-        RetrofitTiebaApi.OFFICIAL_TIEBA_API.addStoreFlow(
-            listOf(
-                NewCollectDataBean(
-                    threadId.toString(),
-                    postId.toString(),
-                    status = 1
-                )
-            ).toJson()
-        )
+        favoriteRequest(AccountUtil.getSToken()) { token ->
+            RetrofitTiebaApi.OFFICIAL_TIEBA_API.addStoreFlow(
+                listOf(NewCollectDataBean(threadId.toString(), postId.toString(), status = 1)).toJson(),
+                stoken = token
+            )
+        }
 
 
     override fun replyMe(page: Int): Call<MessageListBean> =

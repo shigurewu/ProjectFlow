@@ -1,5 +1,11 @@
 package com.huanchengfly.tieba.post.ui.page.forum.searchpost
 
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+import com.huanchengfly.tieba.post.ui.widgets.compose.GlassRecentQueries
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.key
 import com.huanchengfly.tieba.post.utils.localDataOwner
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
@@ -65,14 +71,13 @@ import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.models.database.SearchPostHistory
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SubPostsPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.widgets.compose.Button
-import com.huanchengfly.tieba.post.ui.widgets.compose.PullRefreshLogoIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowRefreshBox
 import com.huanchengfly.tieba.post.ui.widgets.compose.ClickMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.ErrorScreen
 import com.huanchengfly.tieba.post.ui.widgets.compose.HorizontalDivider
@@ -109,6 +114,11 @@ private fun SearchHistoryList(
     }
     val showItem = remember(expanded, hasMore, searchHistories) {
         if (!expanded && hasMore) searchHistories.take(6) else searchHistories
+    }
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        GlassRecentQueries(showItem, { it.content }, expanded, hasMore, onSearchHistoryClick,
+            onDelete, onClear, onToggleExpand)
+        return
     }
     Column(
         modifier = Modifier
@@ -356,26 +366,9 @@ private fun ForumSearchPostPageContent(
                                     color = ExtendedTheme.colors.onTopBarSurface.copy(alpha = ContentAlpha.medium)
                                 )
                             },
-                            prependIcon = {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(100))
-                                        .debounceClickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = LocalIndication.current,
-                                            role = Role.Button,
-                                            onClick = { navigator.navigateUp() }
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        contentDescription = stringResource(id = R.string.button_back)
-                                    )
-                                }
-                            },
+                            prependIcon = { com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon({ navigator.navigateUp() }) },
                             focusRequester = focusRequester,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = androidx.compose.foundation.shape.CircleShape
                         )
                     }
                 }
@@ -401,7 +394,7 @@ private fun ForumSearchPostPageContent(
                             }
                         }
                     ) {
-                        Box(
+                        FlowRefreshBox(pullRefreshState, isRefreshing,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .pullRefresh(pullRefreshState)
@@ -599,38 +592,33 @@ private fun ForumSearchPostPageContent(
                                 }
                             }
 
-                            PullRefreshLogoIndicator(
-                                refreshing = isRefreshing,
-                                state = pullRefreshState,
-                                modifier = Modifier.align(Alignment.TopCenter),
-                                backgroundColor = ExtendedTheme.colors.pullRefreshIndicator,
-                                contentColor = ExtendedTheme.colors.onPrimary,
-                            )
                         }
                     }
                 } else {
-                    SearchHistoryList(
-                        searchHistories = searchHistories,
-                        onSearchHistoryClick = {
-                            viewModel.send(
-                                ForumSearchPostUiIntent.Refresh(
-                                    it.content,
-                                    forumName,
-                                    forumId,
-                                    currentSortType,
-                                    currentFilterType
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState(), flingBehavior = platformFling())) {
+                        SearchHistoryList(
+                            searchHistories = searchHistories,
+                            onSearchHistoryClick = {
+                                viewModel.send(
+                                    ForumSearchPostUiIntent.Refresh(
+                                        it.content,
+                                        forumName,
+                                        forumId,
+                                        currentSortType,
+                                        currentFilterType
+                                    )
                                 )
-                            )
-                        },
-                        expanded = expanded,
-                        onToggleExpand = { expanded = !expanded },
-                        onDelete = {
-                            viewModel.send(ForumSearchPostUiIntent.DeleteHistory(it.id))
-                        },
-                        onClear = {
-                            viewModel.send(ForumSearchPostUiIntent.ClearHistory)
-                        }
-                    )
+                            },
+                            expanded = expanded,
+                            onToggleExpand = { expanded = !expanded },
+                            onDelete = {
+                                viewModel.send(ForumSearchPostUiIntent.DeleteHistory(it.id))
+                            },
+                            onClear = {
+                                viewModel.send(ForumSearchPostUiIntent.ClearHistory)
+                            }
+                        )
+                    }
                 }
             }
         }

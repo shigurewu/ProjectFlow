@@ -1,5 +1,12 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose.video
 
+import androidx.compose.ui.draw.drawWithContent
+import com.huanchengfly.tieba.post.ui.theme.flow.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.CloseFullscreen
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowPostType
+import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.LocalIndication
@@ -42,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -66,7 +74,7 @@ fun rememberVideoPlayerController(
     val coroutineScope = rememberCoroutineScope()
 
     return rememberSaveable(
-        context, coroutineScope,
+        context, coroutineScope, source, thumbnailUrl,
         saver = object : Saver<DefaultVideoPlayerController, VideoPlayerState> {
             override fun restore(value: VideoPlayerState): DefaultVideoPlayerController {
                 return DefaultVideoPlayerController(
@@ -105,25 +113,19 @@ fun VideoPlayer(
     modifier: Modifier = Modifier,
     controlsEnabled: Boolean = true,
     gesturesEnabled: Boolean = true,
-    backgroundColor: Color = Color.Black
+    backgroundColor: Color = Color.Black,
+    previewDurationSeconds: Int = 0,
 ) {
     require(videoPlayerController is DefaultVideoPlayerController) {
         "Use [rememberVideoPlayerController] to create an instance of [VideoPlayerController]"
     }
 
     SideEffect {
-        videoPlayerController.videoPlayerBackgroundColor = backgroundColor.value.toInt()
+        videoPlayerController.videoPlayerBackgroundColor = backgroundColor.toArgb()
         videoPlayerController.enableControls(controlsEnabled)
         videoPlayerController.enableGestures(gesturesEnabled)
     }
 
-//    DisposableEffect(Unit) {
-//        videoPlayerController.initialize()
-//        onDispose {
-//            videoPlayerController.release()
-//        }
-//    }
-    LaunchedEffect(Unit) { videoPlayerController.initialize() }
     CompositionLocalProvider(
         LocalContentColor provides Color.White,
         LocalVideoPlayerController provides videoPlayerController
@@ -151,7 +153,7 @@ fun VideoPlayer(
             if (startedPlay) {
                 PlayerSurface(
                     modifier = Modifier
-                        .aspectRatio(aspectRatio.takeUnless { it.isNaN() || it == 0f } ?: 2f)
+                        .aspectRatio(aspectRatio.takeUnless { !it.isFinite() || it <= 0f } ?: 2f)
                         .align(Alignment.Center)
                 ) {
                     videoPlayerController.playerViewAvailable(it)
@@ -159,6 +161,7 @@ fun VideoPlayer(
 
                 MediaController()
             } else {
+                val dimThumbnail = ExtendedTheme.colors.isNightMode
                 val thumbnailUrl by videoPlayerController.collect { thumbnailUrl }
 
                 Box(
@@ -171,18 +174,28 @@ fun VideoPlayer(
                         AsyncImage(
                             imageUri = thumbnailUrl,
                             contentDescription = stringResource(id = R.string.desc_video),
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().drawWithContent {
+                                drawContent()
+                                if (dimThumbnail) drawRect(Color.Black.copy(alpha = 0.10f))
+                            },
                             contentScale = ContentScale.Crop
                         )
                     }
 
-                    IconButton(onClick = { videoPlayerController.play() }) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = stringResource(id = R.string.btn_play),
-                            modifier = Modifier.size(48.dp)
+                    if (previewDurationSeconds > 0) {
+                        val minutes = previewDurationSeconds / 60
+                        val seconds = (previewDurationSeconds % 60).toString().padStart(2, '0')
+                        androidx.compose.material3.Text(
+                            text = "$minutes:$seconds",
+                            fontSize = FlowPostType.metadata,
+                            color = Color.White,
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(FlowSpacing.small)
+                                .background(Color.Black.copy(alpha = 0.68f),
+                                    if (LocalFlowDesign.current == FlowDesign.Glass) CircleShape else FlowShapes.control)
+                                .padding(horizontal = FlowSpacing.medium, vertical = FlowSpacing.small),
                         )
                     }
+                    PlaybackButton(Modifier, Icons.Rounded.PlayArrow, R.string.btn_play) { videoPlayerController.play() }
                 }
             }
         }
@@ -200,40 +213,36 @@ fun BoxScope.MediaController() {
     val controlsVisible by videoPlayerController.collect { controlsVisible }
     val isFullScreen by videoPlayerController.collect { isFullScreen }
 
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
     if (controlsVisible) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp)
-                .align(Alignment.BottomCenter),
-        ) {
-            if (isFullScreen) {
-                ProgressIndicator(
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Spacer(modifier = Modifier.width(16.dp))
+        if (glass) {
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .padding(FlowSpacing.medium)
+                .background(Color.Black.copy(alpha = 0.64f), FlowGlassShapes.group)
+                .padding(start = FlowSpacing.postPadding, end = FlowSpacing.small),
+                verticalAlignment = Alignment.CenterVertically) {
                 PositionAndDuration()
-                Spacer(modifier = Modifier.weight(1f))
-                if (videoPlayerController.supportFullScreen()) {
-                    FullScreenButton()
+                Box(Modifier.weight(1f).padding(horizontal = FlowSpacing.postPadding)) {
+                    ProgressIndicator(Modifier.fillMaxWidth())
                 }
+                if (videoPlayerController.supportFullScreen()) FullScreenButton()
+            }
+        } else {
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.74f))))
+                .padding(horizontal = FlowSpacing.gutter)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PositionAndDuration()
+                    Spacer(Modifier.weight(1f))
+                    if (videoPlayerController.supportFullScreen()) FullScreenButton()
+                }
+                ProgressIndicator(Modifier.fillMaxWidth())
             }
         }
-    }
-    if (!isFullScreen || !controlsVisible) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .offset(y = 12.dp)
-        ) {
-            ProgressIndicator(
-                modifier = Modifier.fillMaxWidth()
-            )
+    } else if (!isFullScreen || !glass) {
+        Box(Modifier.align(Alignment.BottomCenter).offset(y = 10.dp)) {
+            ProgressIndicator(Modifier.fillMaxWidth())
         }
     }
 
@@ -254,13 +263,8 @@ fun PositionAndDuration(
     }
 
     Text(
-        "$positionText/$durationText",
-        style = TextStyle(
-            shadow = Shadow(
-                blurRadius = 8f,
-                offset = Offset(2f, 2f)
-            )
-        ),
+        "$positionText / $durationText",
+        color = Color.White, fontSize = FlowPostType.metadata, maxLines = 1,
         modifier = modifier
     )
 }
@@ -269,24 +273,15 @@ fun PositionAndDuration(
 private fun FullScreenButton() {
     val videoPlayerController = LocalVideoPlayerController.current
     val isFullScreen by videoPlayerController.collect { isFullScreen }
-    val icon = if (isFullScreen) {
-        Icons.Rounded.FullscreenExit
-    } else {
-        Icons.Rounded.Fullscreen
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val icon = when {
+        glass && isFullScreen -> Icons.Rounded.CloseFullscreen
+        glass -> Icons.Rounded.OpenInFull
+        isFullScreen -> Icons.Rounded.FullscreenExit
+        else -> Icons.Rounded.Fullscreen
     }
-    Box(
-        modifier = Modifier
-            .padding(8.dp)
-            .clickable(
-                indication = LocalIndication.current,
-                interactionSource = remember { MutableInteractionSource() }
-            ) {
-                videoPlayerController.toggleFullScreen()
-            }
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = stringResource(id = R.string.btn_full_screen)
-        )
+    IconButton(onClick = { videoPlayerController.toggleFullScreen() }, modifier = Modifier.size(FlowSpacing.touch)) {
+        Icon(icon, stringResource(if (isFullScreen) R.string.video_exit_full else R.string.btn_full_screen),
+            tint = Color.White)
     }
 }

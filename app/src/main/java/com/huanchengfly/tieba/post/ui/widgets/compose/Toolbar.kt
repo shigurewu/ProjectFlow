@@ -24,14 +24,17 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.DropdownMenuItem
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.ProvideTextStyle
 import androidx.compose.material.Text
 import androidx.compose.material.TopAppBar
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.runtime.Composable
@@ -118,7 +121,7 @@ fun AccountNavIcon(
             menuContent = {
                 val allAccounts = AccountUtil.allAccounts
                 allAccounts.forEach {
-                    DropdownMenuItem(onClick = { AccountUtil.switchAccount(context, it.id) }) {
+                    PlatformMenuItem(onClick = { AccountUtil.switchAccount(context, it.id) }) {
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
@@ -148,7 +151,7 @@ fun AccountNavIcon(
                 VerticalDivider(
                     modifier = Modifier.padding(vertical = 8.dp)
                 )
-                DropdownMenuItem(
+                PlatformMenuItem(
                     onClick = {
                         navigator.navigate(LoginPageDestination)
                     }
@@ -211,7 +214,7 @@ fun BackNavigationIcon(onBackPressed: () -> Unit) {
     ProvideContentColor(color = ExtendedTheme.colors.onTopBar) {
         IconButton(onClick = onBackPressed) {
             Icon(
-                imageVector = ImageVector.vectorResource(id = R.drawable.ic_round_arrow_back),
+                imageVector = if (LocalFlowDesign.current == FlowDesign.Glass) Icons.AutoMirrored.Rounded.KeyboardArrowLeft else ImageVector.vectorResource(id = R.drawable.ic_round_arrow_back),
                 contentDescription = stringResource(id = R.string.button_back),
                 modifier = Modifier.size(24.dp)
             )
@@ -263,49 +266,15 @@ fun TitleCentredToolbar(
     insets: Boolean = true,
     navigationIcon: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    centerPixelTitle: Boolean = false,
+    containerColor: Color = ExtendedTheme.colors.topBar,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     TopAppBarContainer(
         topBar = {
-            TopAppBar(
-                backgroundColor = ExtendedTheme.colors.topBar,
-                contentColor = ExtendedTheme.colors.onTopBar,
-                elevation = 0.dp
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxHeight()
-                    ) {
-                        ProvideContentColor(color = ExtendedTheme.colors.onTopBar) {
-                            navigationIcon?.invoke()
-
-                            Spacer(modifier = Modifier.weight(1f))
-
-                            actions()
-                        }
-                    }
-
-                    Row(
-                        Modifier
-                            .fillMaxHeight()
-                            .align(Alignment.Center),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        ProvideTextStyle(value = MaterialTheme.typography.h6.copy(fontWeight = FontWeight.Bold)) {
-                            ProvideContentColor(color = ExtendedTheme.colors.onTopBar) {
-                                title()
-                            }
-                        }
-                    }
-                }
-            }
+            PlatformNavigationBar(title, navigationIcon, actions, containerColor, ExtendedTheme.colors.onTopBar, centerPixelTitle)
         },
-        modifier = modifier,
-        insets = insets,
-        content = content
+        modifier = modifier, insets = insets, content = content
     )
 }
 
@@ -339,33 +308,10 @@ fun Toolbar(
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     TopAppBarContainer(
-        topBar = {
-            TopAppBar(
-                title = {
-                    ProvideTextStyle(value = MaterialTheme.typography.h6.copy(fontWeight = FontWeight.Bold)) {
-                        ProvideContentColor(color = contentColor, content = title)
-                    }
-                },
-                actions = {
-                    ProvideContentColor(color = contentColor) {
-                        actions()
-                    }
-                },
-                navigationIcon = (@Composable {
-                    ProvideContentColor(color = contentColor) {
-                        navigationIcon?.invoke()
-                    }
-                }).takeIf { navigationIcon != null },
-                backgroundColor = backgroundColor,
-                contentColor = contentColor,
-                elevation = 0.dp
-            )
-        },
-        insets = insets,
-        content = content
+        topBar = { PlatformNavigationBar(title, navigationIcon, actions, backgroundColor, contentColor) },
+        insets = insets, content = content
     )
 }
-
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

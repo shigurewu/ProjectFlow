@@ -176,7 +176,7 @@ class UpdateManager @Inject constructor(
             _dialogVisible.value = false
             return
         }
-        val fileName = "Flux-v${release.version}.apk"
+        val fileName = "ProjectFlow-v${release.version}.apk"
         downloader.cachedApk(fileName)?.let { cached ->
             _state.value = UpdateUiState.Downloaded(release, cached)
             notification.showComplete()
@@ -344,10 +344,10 @@ class UpdateManager @Inject constructor(
 
     companion object {
         const val EXTRA_INSTALL_UPDATE = "update_install"
-        private const val RELEASES_URL = "https://github.com/shigurewu/Flux/releases"
+        private const val RELEASES_URL = "https://github.com/shigurewu/ProjectFlow/releases"
 
         /**
-         * 更新源已切换为本仓库（shigurewu/Flux）的 Release，因此不再屏蔽更新检查：
+         * 更新源已切换为本仓库（shigurewu/ProjectFlow）的 Release，因此不再屏蔽更新检查：
          * 静默检查与「关于 → 检查更新」都会查询本项目自己的最新版本。
          */
         private const val UPDATE_DISABLED = false

@@ -141,12 +141,12 @@ object ThemeUtil {
         if (isNightMode()) {
             switchTheme(getOldTheme(), recordOldTheme = false)
         } else {
-            switchTheme(dataStore.getString(KEY_DARK_THEME, THEME_AMOLED_DARK))
+            switchTheme(dataStore.getString(KEY_DARK_THEME, THEME_GREY_DARK))
         }
     }
 
     fun switchToNightMode(context: Activity, recreate: Boolean) {
-        switchTheme(dataStore.getString(KEY_DARK_THEME, THEME_AMOLED_DARK))
+        switchTheme(dataStore.getString(KEY_DARK_THEME, THEME_GREY_DARK))
         if (recreate) {
             refreshUI(context)
         }

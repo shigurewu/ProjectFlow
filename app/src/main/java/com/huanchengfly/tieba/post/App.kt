@@ -142,9 +142,11 @@ class App : Application(), SketchFactory {
                 if (oldTheme == null || oldTheme == ThemeUtil.THEME_DEFAULT) {
                     prefs[stringPreferencesKey(ThemeUtil.KEY_OLD_THEME)] = ThemeUtil.THEME_CUSTOM
                 }
-                prefs[booleanPreferencesKey("use_seed_theme")] = true
+                val wallpaperColors = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                prefs[booleanPreferencesKey("useDynamicColorTheme")] = wallpaperColors
+                prefs[booleanPreferencesKey("use_seed_theme")] = !wallpaperColors
                 if (prefs[stringPreferencesKey("custom_primary_color")] == null) {
-                    prefs[stringPreferencesKey("custom_primary_color")] = "#FF2196F3"
+                    prefs[stringPreferencesKey("custom_primary_color")] = "#FF4E9EF5"
                 }
             }
         }
@@ -155,18 +157,6 @@ class App : Application(), SketchFactory {
     @Keep
     fun mzNightModeUseOf(): Int = 2
 
-    //禁止app字体大小跟随系统字体大小调节
-    override fun getResources(): Resources {
-        //INSTANCE = this
-        val fontScale = appPreferences.fontScale
-        val resources = super.getResources()
-        if (resources.configuration.fontScale != fontScale) {
-            val configuration = resources.configuration
-            configuration.fontScale = fontScale
-            resources.updateConfiguration(configuration, resources.displayMetrics)
-        }
-        return resources
-    }
 
     /**
      * 添加Activity
@@ -315,7 +305,7 @@ class App : Application(), SketchFactory {
                 when (attrId) {
                     R.attr.colorText, R.attr.colorOnNavBarSurface -> return SoftDarkText.PRIMARY_ARGB
                     R.attr.colorTextSecondary, R.attr.colorOnChip, R.attr.colorUnselected -> return SoftDarkText.SECONDARY_ARGB
-                    R.attr.color_text_disabled -> return 0x61A8A8A8
+                    R.attr.color_text_disabled -> return (SoftDarkText.PRIMARY_ARGB and 0x00FFFFFF) or 0x61000000
                     R.attr.colorToolbarItem, R.attr.colorOnToolbarSurface ->
                         if (!context.appPreferences.toolbarPrimaryColor) return SoftDarkText.PRIMARY_ARGB
                     R.attr.colorToolbarItemSecondary ->

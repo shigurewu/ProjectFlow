@@ -1,6 +1,16 @@
 package com.huanchengfly.tieba.post.ui.page.main.explore.hot
 
-import android.graphics.Typeface
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme as M3
+import com.huanchengfly.tieba.post.ui.page.hottopic.list.TopicRank
+import com.huanchengfly.tieba.post.ui.page.hottopic.list.TopicTag
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
+import com.kyant.shapes.RoundedRectangle as ContinuousRoundedRectangle
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.ContentAlpha
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
@@ -23,8 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import com.huanchengfly.tieba.post.ui.page.main.explore.BindExploreRefresh
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberGlassPullRefreshState
-import com.huanchengfly.tieba.post.ui.widgets.compose.glassPullRefresh
-import com.huanchengfly.tieba.post.ui.widgets.compose.GlassRefreshIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.ExploreRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,11 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,20 +51,17 @@ import com.eygraber.compose.placeholder.material.placeholder
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.protos.hasAgree
 import com.huanchengfly.tieba.post.arch.GlobalEvent
-import com.huanchengfly.tieba.post.arch.collectPartialAsState
+import androidx.compose.runtime.collectAsState
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.main.LocalTabReselect
 import com.huanchengfly.tieba.post.ui.page.main.LocalMainBottomInsets
-import com.huanchengfly.tieba.post.ui.common.theme.compose.OrangeA700
-import com.huanchengfly.tieba.post.ui.common.theme.compose.RedA700
-import com.huanchengfly.tieba.post.ui.common.theme.compose.White
-import com.huanchengfly.tieba.post.ui.common.theme.compose.Yellow
 import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.HotTopicListPageDestination
+import com.huanchengfly.tieba.post.ui.widgets.compose.sharedThreadBounds
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.TopicDetailPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
@@ -88,54 +90,29 @@ fun HotPage(
         viewModel.initialized = true
     }
     val navigator = LocalNavigator.current
-    val isLoading by viewModel.uiState.collectPartialAsState(
-        prop1 = HotUiState::isRefreshing,
-        initial = false
-    )
-    val topicList by viewModel.uiState.collectPartialAsState(
-        prop1 = HotUiState::topicList,
-        initial = emptyList()
-    )
-    val threadList by viewModel.uiState.collectPartialAsState(
-        prop1 = HotUiState::threadList,
-        initial = emptyList()
-    )
-    val tabList by viewModel.uiState.collectPartialAsState(
-        prop1 = HotUiState::tabList,
-        initial = emptyList()
-    )
-    val currentTabCode by viewModel.uiState.collectPartialAsState(
-        prop1 = HotUiState::currentTabCode,
-        initial = "all"
-    )
-    val isLoadingThreadList by viewModel.uiState.collectPartialAsState(
-        prop1 = HotUiState::isLoadingThreadList,
-        initial = false
-    )
-    val refreshCompleted by viewModel.uiState.collectPartialAsState(
-        prop1 = HotUiState::refreshCompleted, initial = 0L)
+    val ui by viewModel.uiState.collectAsState()
     val pullRefreshState = rememberGlassPullRefreshState(
-        refreshCompleted = refreshCompleted,
-        refreshing = isLoading,
+        refreshCompleted = ui.refreshCompleted,
+        refreshing = ui.isRefreshing,
         onRefresh = { viewModel.send(HotUiIntent.Load) })
     val lazyListState = androidx.compose.foundation.lazy.rememberLazyListState()
     BindExploreRefresh("hot", pullRefreshState, lazyListState)
-    Box(modifier = Modifier.glassPullRefresh(pullRefreshState)) {
+    ExploreRefreshBox(pullRefreshState) {
         MyLazyColumn(
             state = lazyListState,
             verticalArrangement = Arrangement.spacedBy(feedCardListSpacing()),
-            contentPadding = PaddingValues(top = 4.dp, bottom = LocalMainBottomInsets.current),
+            contentPadding = com.huanchengfly.tieba.post.ui.page.main.explore.exploreListPadding(LocalMainBottomInsets.current),
             modifier = Modifier
                 .fillMaxWidth(),
         ) {
-            if (topicList.isNotEmpty()) {
+            if (ui.topicList.isNotEmpty()) {
                 item(key = "TopicHeader") {
                     Container {
                         Box(
                             modifier = Modifier
                                 .padding(bottom = 8.dp)
                                 .padding(horizontal = 16.dp)
-                        ) { ChipHeader(text = stringResource(id = R.string.hot_topic_rank)) }
+                        ) { TopicSectionTitle(text = stringResource(id = R.string.hot_topic_rank)) }
                     }
                 }
                 item(key = "TopicList") {
@@ -146,7 +123,7 @@ fun HotPage(
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             itemsIndexed(
-                                items = topicList,
+                                items = ui.topicList,
                             ) { index, item ->
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -156,53 +133,14 @@ fun HotPage(
                                             navigator.navigate(TopicDetailPageDestination(item.get { topicId }, item.get { topicName }))
                                         })
                                 ) {
-                                    Text(
-                                        text = "${index + 1}",
-                                        fontWeight = FontWeight.Bold,
-                                        color = when (index) {
-                                            0 -> RedA700
-                                            1 -> OrangeA700
-                                            2 -> Yellow
-                                            else -> MaterialTheme.colors.onBackground.copy(
-                                                ContentAlpha.medium
-                                            )
-                                        },
-                                        fontFamily = FontFamily(
-                                            Typeface.createFromAsset(
-                                                LocalContext.current.assets,
-                                                "bebas.ttf"
-                                            )
-                                        ),
-                                        modifier = Modifier
-                                            .padding(bottom = 2.dp)
-                                    )
+                                    TopicRank(index)
                                     Text(
                                         text = item.get { topicName },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    when (item.get { tag }) {
-                                        2 -> Text(
-                                            text = stringResource(id = R.string.topic_tag_hot),
-                                            fontSize = 10.sp,
-                                            color = White,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(RedA700)
-                                                .padding(vertical = 2.dp, horizontal = 4.dp)
-                                        )
-
-                                        1 -> Text(
-                                            text = stringResource(id = R.string.topic_tag_new),
-                                            fontSize = 10.sp,
-                                            color = White,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(OrangeA700)
-                                                .padding(vertical = 2.dp, horizontal = 4.dp)
-                                        )
-                                    }
+                                    TopicTag(item.get { tag })
                                 }
                             }
                             item {
@@ -243,43 +181,24 @@ fun HotPage(
                     }
                 }
             }
-            if (threadList.isNotEmpty()) {
-                if (tabList.isNotEmpty()) {
+            if (ui.threadList.isNotEmpty()) {
+                if (ui.tabList.isNotEmpty()) {
                     item(key = "ThreadTabs") {
                         Container {
-                            VerticalGrid(
-                                column = 5,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(ExtendedTheme.colors.background)
-                                    .padding(vertical = 8.dp)
-                                    .padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            ) {
-                                item {
-                                    ThreadListTab(
-                                        text = stringResource(id = R.string.tab_all_hot_thread),
-                                        selected = currentTabCode == "all",
-                                        onSelected = {
-                                            viewModel.send(
-                                                HotUiIntent.RefreshThreadList(
-                                                    "all"
-                                                )
-                                            )
-                                        }
-                                    )
+                            val glass = LocalFlowDesign.current == FlowDesign.Glass
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState(), flingBehavior = platformFling())
+                                .padding(horizontal = FlowSpacing.gutter, vertical = FlowSpacing.medium)
+                                .then(if (glass) Modifier.background(M3.colorScheme.surfaceContainerHigh,
+                                    ContinuousRoundedRectangle(13.dp)).padding(3.dp) else Modifier),
+                                horizontalArrangement = Arrangement.spacedBy(if (glass) 0.dp else FlowSpacing.medium)) {
+                                ThreadListTab(stringResource(R.string.tab_all_hot_thread), ui.currentTabCode == "all") {
+                                    viewModel.send(HotUiIntent.RefreshThreadList("all"))
                                 }
-                                items(tabList) {
-                                    ThreadListTab(
-                                        text = it.get { tabName },
-                                        selected = currentTabCode == it.get { tabCode },
-                                        onSelected = {
-                                            viewModel.send(
-                                                HotUiIntent.RefreshThreadList(
-                                                    it.get { tabCode })
-                                            )
-                                        }
-                                    )
+                                ui.tabList.forEach { tab ->
+                                    val code = tab.get { tabCode }
+                                    ThreadListTab(tab.get { tabName }, ui.currentTabCode == code) {
+                                        viewModel.send(HotUiIntent.RefreshThreadList(code))
+                                    }
                                 }
                             }
                         }
@@ -299,19 +218,34 @@ fun HotPage(
                         )
                     }
                 }
-                if (isLoadingThreadList) {
+                if (ui.isLoadingThreadList) {
                     items(10) { ThreadListItemPlaceholder() }
                 } else {
                     itemsIndexed(
-                        items = threadList,
+                        items = ui.threadList,
                         key = { _, item -> "Thread_${item.get { threadId }}" }
                     ) { index, item ->
                         Container {
                             Column(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    TopicRank(index)
+                                    Text(
+                                        text = stringResource(R.string.hot_num, item.get { hotNum }.getShortNumString()),
+                                        color = ExtendedTheme.colors.textSecondary,
+                                        style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                                    )
+                                }
                                 FeedCard(
+                                    modifier = Modifier.sharedThreadBounds(item.get { threadId }),
                                     item = item,
+                                    featured = true,
+                                    discoverySurface = true,
                                     onClick = {
                                         navigator.navigate(
                                             ThreadPageDestination(
@@ -340,35 +274,7 @@ fun HotPage(
                                     },
                                     onClickForum = { navigator.navigate(ForumPageDestination(it.name)) },
                                     onClickUser = { navigator.navigate(UserProfilePageDestination(it.id)) },
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.End,
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        val color = when (index) {
-                                            0 -> RedA700
-                                            1 -> OrangeA700
-                                            2 -> Yellow
-                                            else -> MaterialTheme.colors.onBackground.copy(
-                                                ContentAlpha.medium
-                                            )
-                                        }
-                                        Text(
-                                            text = "${index + 1}",
-                                            color = color,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 16.sp
-                                        )
-                                        Text(
-                                            text = stringResource(
-                                                id = R.string.hot_num,
-                                                item.get { hotNum }.getShortNumString()
-                                            ),
-                                            style = MaterialTheme.typography.caption,
-                                            color = color
-                                        )
-                                    }
-                                }
+                                )
                             }
                         }
 //                        ThreadListItem(
@@ -388,7 +294,6 @@ fun HotPage(
             }
         }
 
-        GlassRefreshIndicator(state = pullRefreshState, modifier = Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -436,40 +341,31 @@ private fun ThreadListTab(
     selected: Boolean,
     onSelected: () -> Unit
 ) {
-    val textColor by animateColorAsState(targetValue = if (selected) ExtendedTheme.colors.onAccent else ExtendedTheme.colors.onChip)
-    val backgroundColor by animateColorAsState(targetValue = if (selected) ExtendedTheme.colors.primary else ExtendedTheme.colors.chip)
-    Text(
-        text = text,
-        textAlign = TextAlign.Center,
-        color = textColor,
-        maxLines = 1,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(100))
-            .background(backgroundColor)
-            .debounceClickable(onClick = onSelected)
-            .padding(vertical = 4.dp),
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold
-    )
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val c = M3.colorScheme
+    val textColor by animateColorAsState(when {
+        !selected -> c.onSurfaceVariant
+        glass -> c.onSurface
+        else -> c.onPrimary
+    }, label = "hotTabInk")
+    val fill by animateColorAsState(when {
+        glass && selected -> c.surface
+        glass -> androidx.compose.ui.graphics.Color.Transparent
+        selected -> c.primary
+        else -> c.surfaceContainerHigh
+    }, label = "hotTabFill")
+    val shape = if (glass) ContinuousRoundedRectangle(10.dp) else FlowShapes.pill
+    Box(Modifier.clip(shape).background(fill).debounceClickable(onClick = onSelected)
+        .padding(horizontal = FlowSpacing.postPadding, vertical = FlowSpacing.medium)) {
+        Text(text, color = textColor, maxLines = 1, style = M3.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+    }
 }
 
-
 @Composable
-private fun ChipHeader(
-    text: String,
-    invert: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    Text(
-        color = if (invert) MaterialTheme.colors.onSecondary else ExtendedTheme.colors.onChip,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        text = text,
-        modifier = Modifier
-            .clip(RoundedCornerShape(100))
-            .then(modifier)
-            .background(color = if (invert) MaterialTheme.colors.secondary else ExtendedTheme.colors.chip)
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-    )
+private fun TopicSectionTitle(text: String) {
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    Text(text, color = if (glass) M3.colorScheme.onSurface else M3.colorScheme.primary,
+        style = if (glass) M3.typography.titleLarge else M3.typography.titleMedium,
+        fontWeight = FontWeight.Bold)
 }

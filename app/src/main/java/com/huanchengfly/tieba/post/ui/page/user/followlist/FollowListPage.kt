@@ -1,5 +1,9 @@
 package com.huanchengfly.tieba.post.ui.page.user.followlist
 
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.widgets.compose.GlassDirectoryRow
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,8 +19,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.DropdownMenu
-import androidx.compose.material.DropdownMenuItem
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformDropdownMenu
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
@@ -32,7 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.material.TextButton
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformInlineAction
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,10 +52,9 @@ import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.getOrNull
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
-import com.huanchengfly.tieba.post.ui.widgets.compose.PullRefreshLogoIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowRefreshBox
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.ErrorScreen
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
@@ -198,7 +201,7 @@ fun FollowListPage(
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(top = 8.dp),
                             )
-                            TextButton(onClick = ::refresh) {
+                            PlatformInlineAction(onClick = ::refresh) {
                                 Text(stringResource(R.string.btn_reload))
                             }
                         }
@@ -209,7 +212,7 @@ fun FollowListPage(
                         onRefresh = ::refresh
                     )
                     val lazyListState = rememberLazyListState()
-                    Box(
+                    FlowRefreshBox(pullRefreshState, isRefreshing,
                         modifier = Modifier
                             .fillMaxSize()
                             .pullRefresh(pullRefreshState)
@@ -261,13 +264,6 @@ fun FollowListPage(
                             )
                         }
 
-                        PullRefreshLogoIndicator(
-                            refreshing = isRefreshing,
-                            state = pullRefreshState,
-                            modifier = Modifier.align(Alignment.TopCenter),
-                            backgroundColor = ExtendedTheme.colors.pullRefreshIndicator,
-                            contentColor = ExtendedTheme.colors.onPrimary,
-                        )
                     }
                 }
             }
@@ -301,7 +297,7 @@ private fun FollowListHeader(
                 style = MaterialTheme.typography.body2,
                 color = ExtendedTheme.colors.textSecondary
             )
-            if (showFilter) {
+            if (showFilter && LocalFlowDesign.current == FlowDesign.Pixel) {
                 Box {
                     Row(
                         modifier = Modifier
@@ -330,11 +326,11 @@ private fun FollowListHeader(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    DropdownMenu(
+                    PlatformDropdownMenu(
                         expanded = expanded,
                         onDismissRequest = { expanded = false }
                     ) {
-                        DropdownMenuItem(
+                        PlatformMenuItem(
                             onClick = {
                                 onFilterChange(FollowListFilter.All)
                                 expanded = false
@@ -342,7 +338,7 @@ private fun FollowListHeader(
                         ) {
                             Text(text = stringResource(id = R.string.filter_follow_all))
                         }
-                        DropdownMenuItem(
+                        PlatformMenuItem(
                             onClick = {
                                 onFilterChange(FollowListFilter.Mutual)
                                 expanded = false
@@ -353,6 +349,15 @@ private fun FollowListHeader(
                     }
                 }
             }
+        }
+        if (showFilter && LocalFlowDesign.current == FlowDesign.Glass) {
+            com.huanchengfly.tieba.post.ui.widgets.compose.FlowSegmentedPill(
+                first = com.huanchengfly.tieba.post.ui.widgets.compose.FlowSegment(stringResource(R.string.filter_follow_all)),
+                second = com.huanchengfly.tieba.post.ui.widgets.compose.FlowSegment(stringResource(R.string.filter_follow_mutual)),
+                selectedIndex = if (filter == FollowListFilter.All) 0 else 1,
+                onSelect = { onFilterChange(if (it == 0) FollowListFilter.All else FollowListFilter.Mutual) },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalInset = 5.dp
+            )
         }
         tipsText?.let {
             Text(
@@ -406,6 +411,30 @@ private fun FollowListItem(
     onButtonClick: () -> Unit,
     onClick: () -> Unit,
 ) {
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        GlassDirectoryRow(StringUtil.getAvatarUrl(item.portrait),
+            StringUtil.getUsernameAnnotatedString(LocalContext.current, item.name.orEmpty(), item.nameShow),
+            item.intro, onClick, action = if (!showButton) null else {
+                {
+                    val colors = ExtendedTheme.colors
+                    val label = when {
+                        unfollowed -> R.string.button_follow
+                        item.hasConcerned == 2 -> R.string.filter_follow_mutual
+                        else -> R.string.text_followed
+                    }
+                    Box(Modifier.clip(RoundedCornerShape(50)).clickable(
+                        role = androidx.compose.ui.semantics.Role.Button, onClick = onButtonClick
+                    ).padding(vertical = 7.dp)) {
+                        Text(stringResource(label), Modifier.background(
+                            if (unfollowed) colors.primary else colors.chip, RoundedCornerShape(50)
+                        ).padding(horizontal = 14.dp, vertical = 8.dp),
+                            fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            color = if (unfollowed) colors.onPrimary else colors.primary)
+                    }
+                }
+            })
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -465,25 +494,17 @@ private fun FollowListFollowButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val background =
-        if (followed) ExtendedTheme.colors.primary.copy(alpha = 0.15f) else ExtendedTheme.colors.primary
-    val contentColor =
-        if (followed) ExtendedTheme.colors.primary else ExtendedTheme.colors.onPrimary
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(color = background)
-            .clickable(onClick = onClick)
-            .widthIn(min = 72.dp)
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            color = contentColor,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1
+    val palette = androidx.compose.material3.MaterialTheme.colorScheme
+    androidx.compose.material3.Button(
+        onClick = onClick,
+        modifier = modifier.widthIn(min = 80.dp),
+        elevation = null,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+            containerColor = if (followed) palette.secondaryContainer else palette.primary,
+            contentColor = if (followed) palette.onSecondaryContainer else palette.onPrimary
         )
+    ) {
+        androidx.compose.material3.Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

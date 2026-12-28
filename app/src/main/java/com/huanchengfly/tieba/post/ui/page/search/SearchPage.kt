@@ -1,5 +1,14 @@
 package com.huanchengfly.tieba.post.ui.page.search
 
+import androidx.compose.ui.graphics.graphicsLayer
+
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+import com.huanchengfly.tieba.post.ui.widgets.compose.GlassRecentQueries
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+
 import androidx.compose.runtime.key
 import com.huanchengfly.tieba.post.utils.localDataOwner
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
@@ -23,13 +32,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.ButtonDefaults
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.ContentAlpha
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
@@ -51,7 +59,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,7 +88,6 @@ import com.huanchengfly.tieba.post.ui.page.search.thread.SearchThreadPage
 import com.huanchengfly.tieba.post.ui.page.search.thread.SearchThreadSortType
 import com.huanchengfly.tieba.post.ui.page.search.thread.SearchThreadUiEvent
 import com.huanchengfly.tieba.post.ui.page.search.user.SearchUserPage
-import com.huanchengfly.tieba.post.ui.widgets.compose.Button
 import com.huanchengfly.tieba.post.ui.widgets.compose.Container
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoadHorizontalPager
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyBackHandler
@@ -91,7 +97,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.SearchBox
 import com.huanchengfly.tieba.post.ui.widgets.compose.TabClickMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.TabRow
 import com.huanchengfly.tieba.post.ui.widgets.compose.TopAppBarContainer
-import com.huanchengfly.tieba.post.ui.widgets.compose.debounceClickable
 import com.huanchengfly.tieba.post.ui.widgets.compose.picker.ListSinglePicker
 import com.ramcosta.composedestinations.annotation.DeepLink
 import com.ramcosta.composedestinations.annotation.Destination
@@ -102,7 +107,6 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 
 @Immutable
@@ -156,21 +160,25 @@ private fun SearchPageContent(
     )
     val suggestions by viewModel.uiState.collectPartialAsState(
         prop1 = SearchUiState::suggestions,
-        initial = persistentListOf()
+        initial = SearchSuggestions()
     )
 
-    val showSuggestions by remember {
-        derivedStateOf { suggestions.isNotEmpty() }
+    var inputKeyword by remember { mutableStateOf("") }
+    val pendingQuery = inputKeyword.trim().takeUnless { !isKeywordEmpty && it == keyword }.orEmpty()
+    val showSuggestions = pendingQuery.isNotEmpty() && suggestions.query == pendingQuery && suggestions.items.isNotEmpty()
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    fun submitQuery(value: String) {
+        if (value.isNotBlank()) {
+            keyboard?.hide()
+            focusManager.clearFocus()
+        }
+        inputKeyword = value
+        viewModel.send(SearchUiIntent.SubmitKeyword(value))
     }
 
-    var inputKeyword by remember { mutableStateOf("") }
-
-    LaunchedEffect(Unit) {
-        snapshotFlow { inputKeyword }
-            .debounce(500)
-            .collect {
-                viewModel.send(SearchUiIntent.KeywordInputChanged(it))
-            }
+    LaunchedEffect(pendingQuery) {
+        viewModel.send(SearchUiIntent.KeywordInputChanged(pendingQuery))
     }
 
     LaunchedEffect(keyword) {
@@ -183,7 +191,7 @@ private fun SearchPageContent(
         enabled = !isKeywordEmpty,
         currentScreen = SearchPageDestination
     ) {
-        viewModel.send(SearchUiIntent.SubmitKeyword(""))
+        submitQuery("")
     }
 
     var expanded by remember { mutableStateOf(false) }
@@ -194,7 +202,6 @@ private fun SearchPageContent(
         emitGlobalEvent(SearchThreadUiEvent.SwitchSortType(searchThreadSortType))
     }
     viewModel.onEvent<SearchUiEvent.KeywordChanged> {
-        inputKeyword = it.keyword
         if (it.keyword.isNotBlank()) emitGlobalEventSuspend(it)
     }
 
@@ -247,6 +254,7 @@ private fun SearchPageContent(
             )
         }
     }
+    val pagerMotion = com.huanchengfly.tieba.post.ui.theme.flow.rememberFlowPagerMotion()
     val pagerState = rememberPagerState { pages.size }
     MyScaffold(
         topBar = {
@@ -260,23 +268,26 @@ private fun SearchPageContent(
                     ) {
                         SearchTopBar(
                             keyword = inputKeyword,
-                            onKeywordChange = { inputKeyword = it },
+                            onKeywordChange = { next ->
+                                inputKeyword = next
+                                if (next.isEmpty() && !isKeywordEmpty) viewModel.send(SearchUiIntent.SubmitKeyword(""))
+                            },
                             onKeywordSubmit = {
-                                viewModel.send(SearchUiIntent.SubmitKeyword(it))
+                                submitQuery(it)
                             },
                             onBack = {
                                 if (isKeywordEmpty) {
                                     navigator.navigateUp()
                                 } else {
-                                    viewModel.send(SearchUiIntent.SubmitKeyword(""))
+                                    submitQuery("")
                                 }
                             }
                         )
                     }
                 },
             ) {
-                if (!isKeywordEmpty) {
-                    SearchTabRow(pagerState = pagerState, pages = pages)
+                if (!isKeywordEmpty && !showSuggestions) {
+                    SearchTabRow(pagerState = pagerState, pages = pages, pagerMotion = pagerMotion)
                 }
             }
         }
@@ -289,89 +300,37 @@ private fun SearchPageContent(
                     LazyLoadHorizontalPager(
                         state = pagerState,
                         key = { pages[it].id },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = pagerMotion.alpha },
                     ) {
                         pages[it].content()
                     }
                 }
-            } else {
-                if (showSuggestions) {
-                    SearchSuggestionList(
-                        suggestions = suggestions,
-                        onItemClick = {
-                            inputKeyword = it
-                            viewModel.send(SearchUiIntent.SubmitKeyword(it))
-                        }
-                    )
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        Container {
-                            SearchHistoryList(
-                                searchHistories = searchHistories,
-                                onSearchHistoryClick = {
-                                    inputKeyword = it.content
-                                    viewModel.send(SearchUiIntent.SubmitKeyword(it.content))
-                                },
-                                expanded = expanded,
-                                onToggleExpand = { expanded = !expanded },
-                                onDelete = { viewModel.send(SearchUiIntent.DeleteSearchHistory(it.id)) },
-                                onClear = { viewModel.send(SearchUiIntent.ClearSearchHistory) }
-                            )
-                        }
+            } else if (!showSuggestions) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState(), flingBehavior = platformFling())
+                ) {
+                    Container {
+                        SearchHistoryList(
+                            searchHistories = searchHistories,
+                            onSearchHistoryClick = {
+                                submitQuery(it.content)
+                            },
+                            expanded = expanded,
+                            onToggleExpand = { expanded = !expanded },
+                            onDelete = { viewModel.send(SearchUiIntent.DeleteSearchHistory(it.id)) },
+                            onClear = { viewModel.send(SearchUiIntent.ClearSearchHistory) }
+                        )
                     }
                 }
             }
+            if (showSuggestions) SearchSuggestionList(suggestions.items, ::submitQuery, pendingQuery)
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun SearchSuggestionList(
-    suggestions: ImmutableList<String>,
-    onItemClick: (String) -> Unit,
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        items(
-            items = suggestions,
-            key = { it }
-        ) {
-            Container(
-                modifier = Modifier.animateItem()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier
-                        .debounceClickable(onClick =  {
-                            onItemClick(it)
-                        })
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = stringResource(id = R.string.desc_search_sug, it),
-                        tint = ExtendedTheme.colors.text
-                    )
-
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.subtitle2,
-                        modifier = Modifier.weight(1f),
-                        color = ExtendedTheme.colors.text
-                    )
-                }
-            }
-        }
-    }
-}
-
 @Preview("SearchSuggestionList", backgroundColor = 0xFFFFFFFF)
 @Composable
 private fun SearchSuggestionListPreview() {
@@ -390,9 +349,14 @@ private fun SearchSuggestionListPreview() {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ColumnScope.SearchTabRow(
+    pagerMotion: com.huanchengfly.tieba.post.ui.theme.flow.FlowPagerMotion,
     pagerState: PagerState,
     pages: ImmutableList<SearchPageItem>,
 ) {
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        GlassSearchTabs(pagerState, pages, pagerMotion)
+        return
+    }
     val coroutineScope = rememberCoroutineScope()
     TabRow(
         selectedTabIndex = pagerState.currentPage,
@@ -418,7 +382,7 @@ private fun ColumnScope.SearchTabRow(
                     selected = pagerState.currentPage == index,
                     onClick = {
                         coroutineScope.launch {
-                            pagerState.animateScrollToPage(index)
+                            pagerMotion.select(pagerState, index)
                         }
                     },
                     text = {
@@ -448,7 +412,7 @@ private fun ColumnScope.SearchTabRow(
                     selected = pagerState.currentPage == index,
                     onClick = {
                         coroutineScope.launch {
-                            pagerState.animateScrollToPage(index)
+                            pagerMotion.select(pagerState, index)
                         }
                     },
                 )
@@ -476,62 +440,47 @@ private fun SearchHistoryList(
     val showItem = remember(expanded, hasMore, searchHistories) {
         if (!expanded && hasMore) searchHistories.take(6) else searchHistories
     }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(id = R.string.title_search_history),
-                modifier = Modifier
-                    .weight(1f),
-                style = MaterialTheme.typography.subtitle1
-            )
-            if (hasItem) {
-                Text(
-                    text = stringResource(id = R.string.button_clear_all),
-                    modifier = Modifier.debounceClickable(onClick = onClear),
-                    style = MaterialTheme.typography.button
-                )
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        GlassRecentQueries(showItem, { it.content }, expanded, hasMore, onSearchHistoryClick,
+            onDelete, onClear, onToggleExpand)
+        return
+    }
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val type = androidx.compose.material3.MaterialTheme.typography
+    Column(Modifier.fillMaxWidth().padding(horizontal = FlowSpacing.gutter)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = FlowSpacing.toolbar),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.title_search_history), Modifier.weight(1f),
+                style = type.titleMedium, color = colors.onSurface)
+            if (hasItem) TextButton(onClick = onClear) {
+                androidx.compose.material3.Text(stringResource(R.string.button_clear_all))
             }
         }
         FlowRow(
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .animateContentSize(),
+            modifier = Modifier.animateContentSize(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             showItem.fastForEach { searchHistory ->
                 Box(
                     modifier = Modifier
-                        .padding(bottom = 8.dp)
-                        .clip(RoundedCornerShape(100))
+                        .padding(vertical = FlowSpacing.small)
+                        .clip(FlowShapes.pill)
                         .combinedClickable(
                             onClick = { onSearchHistoryClick(searchHistory) },
                             onLongClick = { onDelete(searchHistory) }
                         )
-                        .background(ExtendedTheme.colors.chip)
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .background(colors.surfaceContainerHigh)
+                        .heightIn(min = FlowSpacing.control)
+                        .padding(horizontal = FlowSpacing.gutter, vertical = FlowSpacing.small),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = searchHistory.content
-                    )
+                    Text(searchHistory.content, style = type.labelLarge, color = colors.onSurface,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
         }
         if (hasMore) {
-            Button(
-                onClick = onToggleExpand,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.textButtonColors(
-                    backgroundColor = Color.Transparent,
-                    contentColor = ExtendedTheme.colors.text
-                )
-            ) {
+            TextButton(onClick = onToggleExpand, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -545,8 +494,8 @@ private fun SearchHistoryList(
                         text = stringResource(
                             id = if (expanded) R.string.button_expand_less_history else R.string.button_expand_more_history
                         ),
-                        style = MaterialTheme.typography.button,
-                        fontWeight = FontWeight.Bold
+                        style = type.labelLarge, color = colors.primary,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -560,8 +509,7 @@ private fun SearchHistoryList(
             ) {
                 Text(
                     text = stringResource(id = R.string.tip_empty),
-                    color = ExtendedTheme.colors.textDisabled,
-                    fontSize = 16.sp
+                    color = colors.onSurfaceVariant, style = type.bodyMedium
                 )
             }
         }
@@ -586,25 +534,8 @@ private fun SearchTopBar(
                 color = ExtendedTheme.colors.onTopBarSurface.copy(alpha = ContentAlpha.medium)
             )
         },
-        prependIcon = {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(100))
-                    .debounceClickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = LocalIndication.current,
-                        role = Role.Button,
-                        onClick = onBack
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(id = R.string.button_back)
-                )
-            }
-        },
-        shape = RoundedCornerShape(12.dp)
+        prependIcon = { com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon(onBack) },
+        shape = com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.pill
     )
 }
 

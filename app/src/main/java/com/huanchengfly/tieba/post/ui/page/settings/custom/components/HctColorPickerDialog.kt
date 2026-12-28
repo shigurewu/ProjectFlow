@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Slider
-import androidx.compose.material.SliderDefaults
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -198,7 +196,7 @@ private fun GradientSlider(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(36.dp),
+                .height(48.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             Row(
@@ -217,15 +215,11 @@ private fun GradientSlider(
                     )
                 }
             }
-            Slider(
+            com.huanchengfly.tieba.post.ui.widgets.compose.PlatformSlider(
                 value = value,
                 onValueChange = onValueChange,
                 valueRange = valueRange,
-                colors = SliderDefaults.colors(
-                    activeTrackColor = Color.Transparent,
-                    inactiveTrackColor = Color.Transparent,
-                    thumbColor = ExtendedTheme.colors.primary
-                ),
+                customTrack = true,
                 modifier = Modifier.fillMaxWidth()
             )
         }

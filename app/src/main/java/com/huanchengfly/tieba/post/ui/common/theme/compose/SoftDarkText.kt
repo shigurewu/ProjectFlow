@@ -3,10 +3,10 @@ package com.huanchengfly.tieba.post.ui.common.theme.compose
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 
-/** Shared colors for Compose and legacy Views. The 1.3.13 palette is unchanged. */
+/** Shared colors for Compose and legacy Views. */
 object SoftDarkText {
-    const val PRIMARY_ARGB: Int = 0xFFA8A8A8.toInt()
-    const val SECONDARY_ARGB: Int = 0xFF8A8A8A.toInt()
+    const val PRIMARY_ARGB: Int = 0xFFDEDCE4.toInt()
+    const val SECONDARY_ARGB: Int = 0xFFBDB9C6.toInt()
     val primary = Color(PRIMARY_ARGB)
     val secondary = Color(SECONDARY_ARGB)
 }

@@ -25,7 +25,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.huanchengfly.tieba.post.ui.theme.flow.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,7 +53,6 @@ import com.huanchengfly.tieba.post.api.models.MessageListBean
 import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.SubPostsPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
@@ -64,7 +66,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.EmoticonText
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
 import com.huanchengfly.tieba.post.ui.widgets.compose.LoadMoreLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
-import com.huanchengfly.tieba.post.ui.widgets.compose.PullRefreshLogoIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowRefreshBox
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
 import com.huanchengfly.tieba.post.utils.StringUtil
@@ -123,7 +125,7 @@ fun NotificationsListPage(
         onRefresh = { viewModel.send(NotificationsListUiIntent.Refresh) }
     )
     val lazyListState = rememberLazyListState()
-    Box(
+    FlowRefreshBox(pullRefreshState, isRefreshing, showIndicator = loggedIn && data.isNotEmpty(),
         modifier = Modifier.pullRefresh(pullRefreshState)
     ) {
         when {
@@ -137,7 +139,7 @@ fun NotificationsListPage(
                 EmptyState(
                     title = stringResource(id = R.string.title_empty_login),
                     subtitle = stringResource(id = R.string.notifications_empty_login_subtitle),
-                    illustration = EmptyIllustration.Hide,
+                    illustration = EmptyIllustration.Notifications,
                     modifier = Modifier.fillMaxWidth(),
                     actions = {
                         Button(
@@ -159,7 +161,7 @@ fun NotificationsListPage(
                 EmptyState(
                     title = stringResource(id = R.string.notifications_empty_title),
                     subtitle = stringResource(id = R.string.notifications_empty_subtitle),
-                    illustration = EmptyIllustration.Hide,
+                    illustration = EmptyIllustration.Notifications,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -179,10 +181,10 @@ fun NotificationsListPage(
                 ),
                 state = lazyListState,
             ) {
-                items(
+                itemsIndexed(
                     items = data,
-                    key = { "${it.info.postId}_${it.info.replyer?.id}_${it.info.time}" },
-                ) { (info, blocked) ->
+                    key = { index, row -> "${row.info.threadId}_${row.info.postId}_${row.info.replyer?.id}_$index" },
+                ) { _, (info, blocked) ->
                     Container {
                         BlockableContent(
                             blocked = blocked,
@@ -223,13 +225,6 @@ fun NotificationsListPage(
                                         }
                                     }
                                 )
-                                // 细分隔线，贴吧式列表
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(0.5.dp)
-                                        .background(ExtendedTheme.colors.divider)
-                                )
                             }
                         }
                     }
@@ -238,15 +233,6 @@ fun NotificationsListPage(
         }
         }
 
-        if (loggedIn && data.isNotEmpty()) {
-            PullRefreshLogoIndicator(
-                refreshing = isRefreshing,
-                state = pullRefreshState,
-                modifier = Modifier.align(Alignment.TopCenter),
-                backgroundColor = ExtendedTheme.colors.pullRefreshIndicator,
-                contentColor = ExtendedTheme.colors.onPrimary,
-            )
-        }
     }
 }
 /**
@@ -267,120 +253,101 @@ private fun NotificationMessageItem(
         NotificationsType.AtMe -> stringResource(id = R.string.msg_action_mention_you)
         NotificationsType.AgreeMe -> stringResource(id = R.string.msg_action_agree_you)
     }
-    val actionColor = if (type == NotificationsType.AgreeMe) {
-        ExtendedTheme.colors.text
-    } else {
-        ExtendedTheme.colors.text
-    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (info.replyer != null) {
-                Avatar(
-                    data = StringUtil.getAvatarUrl(info.replyer.portrait),
-                    size = Sizes.Small,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clickable {
-                            info.replyer.id?.toLongOrNull()?.let {
-                                navigator.navigate(UserProfilePageDestination(it))
-                            }
-                        }
-                )
+    val name = info.replyer?.nameShow?.takeIf { it.isNotBlank() }
+        ?: info.replyer?.name?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.flow_unknown_sender)
+    val uid = info.replyer?.id?.toLongOrNull()?.takeIf { it > 0 }
+    val time = info.time?.takeIf { it.toLongOrNull() != null }?.let {
+        DateTimeUtils.getRelativeTimeString(context, it)
+    }.orEmpty()
+    val quote = when {
+        type == NotificationsType.AgreeMe -> info.content
+        type == NotificationsType.ReplyMe && info.isFloor != "1" ->
+            stringResource(R.string.text_message_list_item_reply_my_thread, info.title.orEmpty())
+        type == NotificationsType.AtMe -> info.quoteContent?.takeIf { it.isNotBlank() } ?: info.title
+        else -> info.quoteContent
+    }
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val palette = androidx.compose.material3.MaterialTheme.colorScheme
+    val typography = androidx.compose.material3.MaterialTheme.typography
+    val portrait: @Composable () -> Unit = {
+        Box(Modifier.size(FlowSpacing.touch).clip(CircleShape)
+            .then(if (uid == null) Modifier else Modifier.clickable(onClickLabel = name) {
+                navigator.navigate(UserProfilePageDestination(uid))
+            }), contentAlignment = Alignment.Center) {
+            if (info.replyer?.portrait.isNullOrBlank()) {
+                Box(Modifier.size(FlowSpacing.postAvatar).background(palette.secondaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    Text(name.take(Character.charCount(name.codePointAt(0))), color = palette.onSecondaryContainer)
+                }
             } else {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(ExtendedTheme.colors.chip)
-                )
+                Avatar(data = StringUtil.getAvatarUrl(info.replyer?.portrait),
+                    size = if (glass) FlowSpacing.control else FlowSpacing.postAvatar,
+                    contentDescription = name)
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = info.replyer?.nameShow ?: info.replyer?.name.orEmpty(),
-                    style = MaterialTheme.typography.body2,
-                    fontWeight = FontWeight.Medium,
-                    color = ExtendedTheme.colors.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                info.time?.let { time ->
-                    Text(
-                        text = DateTimeUtils.getRelativeTimeString(context, time),
-                        style = MaterialTheme.typography.caption,
-                        color = ExtendedTheme.colors.textSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-        }
-
-        Text(
-            text = actionText,
-            style = MaterialTheme.typography.body1,
-            fontSize = 15.sp,
-            color = actionColor
-        )
-
-        when (type) {
-            NotificationsType.AgreeMe -> {
-                MessageQuoteBlock(text = info.content.orEmpty())
-            }
-
-            else -> {
-                if (!info.content.isNullOrBlank()) {
-                    EmoticonText(text = info.content)
-                }
-                val quoteText = if (type == NotificationsType.ReplyMe && info.isFloor != "1") {
-                    stringResource(id = R.string.text_message_list_item_reply_my_thread, info.title ?: "")
-                } else {
-                    info.quoteContent ?: if (type == NotificationsType.AtMe) info.title else null
-                }
-                if (!quoteText.isNullOrBlank()) {
-                    MessageQuoteBlock(text = quoteText)
-                }
-            }
-        }
-
-        if (!info.forumName.isNullOrBlank()) {
-            Text(
-                text = info.forumName,
-                style = MaterialTheme.typography.caption,
-                color = ExtendedTheme.colors.textSecondary,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
-}
-
-@OptIn(ExperimentalMaterialApi::class)
-@Composable
-private fun MessageQuoteBlock(text: String) {
-    if (text.isBlank()) return
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(ExtendedTheme.colors.chip)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-    ) {
-        EmoticonText(
-            text = text,
-            color = ExtendedTheme.colors.onChip,
-            fontSize = 13.sp,
-            modifier = Modifier.fillMaxWidth()
-        )
+    val body: @Composable () -> Unit = {
+        if (type != NotificationsType.AgreeMe && !info.content.isNullOrBlank()) {
+            EmoticonText(text = info.content, color = palette.onSurface,
+                fontSize = if (glass) typography.bodyLarge.fontSize else typography.bodyMedium.fontSize)
+        }
+        if (!quote.isNullOrBlank()) {
+            if (glass) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+                    Box(Modifier.width(FlowSpacing.replyRail).fillMaxHeight().background(palette.primary, CircleShape))
+                    EmoticonText(text = quote, color = palette.onSurfaceVariant,
+                        fontSize = typography.bodyMedium.fontSize, modifier = Modifier.weight(1f))
+                }
+            } else {
+                EmoticonText(text = quote, color = palette.onSurfaceVariant,
+                    fontSize = typography.bodyMedium.fontSize,
+                    modifier = Modifier.fillMaxWidth().background(palette.surfaceContainerHighest, FlowShapes.control)
+                        .padding(FlowSpacing.postPadding))
+            }
+        }
+    }
+    val source = info.forumName.orEmpty()
+    if (glass) {
+        Row(Modifier.fillMaxWidth().background(ExtendedTheme.colors.card).clickable(onClick = onClick)
+            .padding(start = FlowSpacing.medium, end = FlowSpacing.gutter, top = FlowSpacing.postPadding),
+            horizontalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+            portrait()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+                    Text(name, Modifier.weight(1f), style = typography.titleMedium, color = palette.onSurface,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(time, style = typography.bodySmall, color = palette.onSurfaceVariant)
+                }
+                Text(listOf(actionText, source).filter { it.isNotBlank() }.joinToString(" · "),
+                    style = typography.bodySmall, color = palette.onSurfaceVariant)
+                body()
+                androidx.compose.material3.HorizontalDivider(Modifier.padding(top = FlowSpacing.medium),
+                    color = palette.outlineVariant)
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxWidth().padding(horizontal = FlowSpacing.medium, vertical = FlowSpacing.small)
+            .clip(LocalFlowListLayout.current.cardShape).background(palette.surfaceContainer).clickable(onClick = onClick)
+            .padding(FlowSpacing.postPadding), verticalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+                portrait()
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = typography.titleSmall, color = palette.onSurface,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOf(source, time).filter { it.isNotBlank() }.joinToString(" · "),
+                        style = typography.bodySmall, color = palette.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(actionText, Modifier.background(palette.secondaryContainer, FlowShapes.pill)
+                    .padding(horizontal = FlowSpacing.medium, vertical = FlowSpacing.small),
+                    style = typography.labelMedium, color = palette.onSecondaryContainer)
+            }
+            body()
+        }
     }
 }

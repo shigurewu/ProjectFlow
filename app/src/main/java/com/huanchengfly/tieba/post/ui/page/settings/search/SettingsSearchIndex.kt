@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.icu.text.Transliterator
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.ui.page.settings.custom.appearanceOptionVisible
 import com.huanchengfly.tieba.post.ui.page.destinations.AboutPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.AccountManagePageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.BlockSettingsPageDestination
@@ -62,34 +63,44 @@ internal object SettingsSearchIndex {
         SettingsSearchEntry(R.string.title_meme_emoticon, SettingsDestination.MEME, summaryRes = R.string.summary_meme_emoticon, keywords = listOf("表情", "斗图")),
         SettingsSearchEntry(R.string.title_block_settings, SettingsDestination.BLOCK, summaryRes = R.string.summary_block_settings, keywords = listOf("屏蔽", "黑名单", "关键词")),
         SettingsSearchEntry(R.string.title_oksign, SettingsDestination.OKSIGN, summaryRes = R.string.summary_settings_oksign, keywords = listOf("签到", "自动签到")),
-        SettingsSearchEntry(R.string.title_use_webview, SettingsDestination.SETTINGS, keywords = listOf("浏览器", "链接"), anchor = "general"),
-        SettingsSearchEntry(R.string.title_use_custom_tabs, SettingsDestination.SETTINGS, keywords = listOf("chrome", "浏览器"), anchor = "general"),
-        SettingsSearchEntry(R.string.title_open_by_default, SettingsDestination.SETTINGS, keywords = listOf("链接", "跳转"), anchor = "general"),
-        SettingsSearchEntry(R.string.title_auto_check_update, SettingsDestination.SETTINGS, keywords = listOf("更新", "版本"), anchor = "general"),
-        SettingsSearchEntry(R.string.title_auto_check_interval, SettingsDestination.SETTINGS, keywords = listOf("更新", "频率"), anchor = "general"),
-        SettingsSearchEntry(R.string.title_auto_download_update, SettingsDestination.SETTINGS, keywords = listOf("更新", "后台下载"), anchor = "general"),
+        SettingsSearchEntry(R.string.title_use_webview, SettingsDestination.SETTINGS, keywords = listOf("浏览器", "链接"), anchor = "content"),
+        SettingsSearchEntry(R.string.title_use_custom_tabs, SettingsDestination.SETTINGS, keywords = listOf("chrome", "浏览器"), anchor = "content"),
+        SettingsSearchEntry(R.string.title_open_by_default, SettingsDestination.SETTINGS, keywords = listOf("链接", "跳转"), anchor = "content"),
+        SettingsSearchEntry(R.string.title_auto_check_update, SettingsDestination.ABOUT, keywords = listOf("更新", "版本"), anchor = ""),
         SettingsSearchEntry(R.string.title_clear_picture_cache, SettingsDestination.SETTINGS, keywords = listOf("缓存", "空间"), anchor = "general"),
         SettingsSearchEntry(R.string.title_clear_cache_on_exit, SettingsDestination.SETTINGS, keywords = listOf("缓存", "退出"), anchor = "general"),
         SettingsSearchEntry(R.string.title_about, SettingsDestination.ABOUT, keywords = listOf("版本", "开源")),
 
-        SettingsSearchEntry(R.string.title_soft_dark_text, SettingsDestination.CUSTOM, keywords = listOf("柔和文字", "灰字", "夜间文字"), anchor = "more"),
-        SettingsSearchEntry(R.string.title_hide_notification_dot, SettingsDestination.HABIT, keywords = listOf("红点", "未读", "私信"), anchor = "privacy"),
-        SettingsSearchEntry(R.string.title_feed_card_show_forum_name, SettingsDestination.CUSTOM, keywords = listOf("吧名", "作者", "信息流"), anchor = "more"),
+        SettingsSearchEntry(R.string.title_soft_dark_text, SettingsDestination.CUSTOM, keywords = listOf("柔和文字", "灰字", "夜间文字"), anchor = "soft_dark_text"),
+        SettingsSearchEntry(R.string.title_hide_notification_dot, SettingsDestination.SETTINGS, keywords = listOf("红点", "未读", "私信"), anchor = "feature"),
+        SettingsSearchEntry(R.string.title_feed_card_show_forum_name, SettingsDestination.CUSTOM, keywords = listOf("吧名", "作者", "信息流"), anchor = "layout_options"),
         // ── 外观设置
         SettingsSearchEntry(R.string.title_theme_mode, SettingsDestination.CUSTOM, keywords = listOf("深色", "浅色", "夜间", "自动"), anchor = "theme_mode"),
-        SettingsSearchEntry(R.string.title_dark_style, SettingsDestination.CUSTOM, keywords = listOf("纯黑", "amoled", "深邃灰"), anchor = "dark_style"),
+        SettingsSearchEntry(R.string.title_dark_style_amoled, SettingsDestination.CUSTOM, keywords = listOf("纯黑背景", "amoled", "深色样式"), anchor = "dark_style"),
+        SettingsSearchEntry(R.string.title_dynamic_theme, SettingsDestination.CUSTOM, keywords = listOf("Monet", "壁纸", "动态取色"), anchor = "monet"),
         SettingsSearchEntry(R.string.title_theme_color, SettingsDestination.CUSTOM, keywords = listOf("主题色", "种子色", "自定义颜色"), anchor = "theme_color"),
-        SettingsSearchEntry(R.string.title_scheme_style, SettingsDestination.CUSTOM, keywords = listOf("柔和", "中性", "鲜明", "monet"), anchor = "palette_style"),
+        SettingsSearchEntry(R.string.title_scheme_style, SettingsDestination.CUSTOM, keywords = listOf("柔和", "中性", "鲜明"), anchor = "palette_style"),
         SettingsSearchEntry(R.string.settings_app_icon, SettingsDestination.CUSTOM, keywords = listOf("图标", "桌面图标"), anchor = "app_icon"),
         SettingsSearchEntry(R.string.title_settings_status_bar_darker, SettingsDestination.CUSTOM, keywords = listOf("状态栏"), anchor = "more"),
         SettingsSearchEntry(R.string.tip_toolbar_primary_color, SettingsDestination.CUSTOM, keywords = listOf("顶栏", "工具栏颜色"), anchor = "more"),
-        SettingsSearchEntry(R.string.settings_forum_single, SettingsDestination.CUSTOM, keywords = listOf("单列", "双列"), anchor = "more"),
-        SettingsSearchEntry(R.string.title_hide_explore, SettingsDestination.CUSTOM, keywords = listOf("动态", "首页"), anchor = "more"),
-        SettingsSearchEntry(R.string.title_floating_bottom_nav, SettingsDestination.CUSTOM, keywords = listOf("底栏", "导航栏"), anchor = "more"),
-        SettingsSearchEntry(R.string.title_splash_animation, SettingsDestination.CUSTOM, keywords = listOf("启动屏", "开屏"), anchor = "more"),
+        SettingsSearchEntry(R.string.settings_forum_single, SettingsDestination.CUSTOM, keywords = listOf("单列", "双列"), anchor = "layout_options"),
+        SettingsSearchEntry(R.string.title_hide_explore, SettingsDestination.CUSTOM, keywords = listOf("动态", "首页"), anchor = "layout_options"),
+        SettingsSearchEntry(R.string.title_splash_animation, SettingsDestination.CUSTOM, keywords = listOf("启动屏", "开屏"), anchor = "motion_options"),
 
+        SettingsSearchEntry(R.string.settings_default_start, SettingsDestination.CUSTOM, anchor = "layout_options"),
+        SettingsSearchEntry(R.string.flow_font_label, SettingsDestination.CUSTOM, anchor = "flow_font"),
+        SettingsSearchEntry(R.string.title_custom_font_size, SettingsDestination.CUSTOM, anchor = "font_size"),
+        SettingsSearchEntry(R.string.flow_design_label, SettingsDestination.CUSTOM, keywords = listOf("Pixel", "Glass", "苹果", "谷歌", "液态玻璃"), anchor = "flow_preview"),
+        SettingsSearchEntry(R.string.flow_navigation_label, SettingsDestination.CUSTOM, keywords = listOf("底栏", "底部导航", "贴底", "悬浮"), anchor = "flow_navigation"),
+        SettingsSearchEntry(R.string.flow_motion_label, SettingsDestination.CUSTOM, keywords = listOf("转场", "滑动", "淡入", "tab"), anchor = "flow_motion"),
+        SettingsSearchEntry(R.string.flow_list_layout_label, SettingsDestination.CUSTOM, keywords = listOf("密度", "紧凑", "舒展"), anchor = "flow_list_layout"),
+        SettingsSearchEntry(R.string.flow_haptics_label, SettingsDestination.CUSTOM, keywords = listOf("触感", "震动", "振动", "长按"), anchor = "motion_options"),
+        SettingsSearchEntry(R.string.flow_feedback_label, SettingsDestination.CUSTOM, keywords = listOf("涟漪", "按压", "点赞动画"), anchor = "motion_options"),
+        SettingsSearchEntry(R.string.flow_interface_glass, SettingsDestination.CUSTOM, summaryRes = R.string.flow_interface_glass_summary, keywords = listOf("毛玻璃", "模糊", "玻璃强度"), anchor = "flow_navigation"),
+        SettingsSearchEntry(R.string.flow_glass_label, SettingsDestination.CUSTOM, keywords = listOf("模糊", "悬浮栏背景", "玻璃强度"), anchor = "flow_navigation"),
+        SettingsSearchEntry(R.string.title_predictive_back, SettingsDestination.CUSTOM, anchor = "motion_options"),
         // ── 使用习惯
-        SettingsSearchEntry(R.string.title_auto_hide_bottom_bar, SettingsDestination.HABIT, summaryRes = R.string.tip_auto_hide_bottom_bar_summary, keywords = listOf("底栏", "滚动"), anchor = "browse"),
+        SettingsSearchEntry(R.string.title_auto_hide_bottom_bar, SettingsDestination.CUSTOM, summaryRes = R.string.tip_auto_hide_bottom_bar_summary, keywords = listOf("底栏", "滚动"), anchor = "flow_navigation"),
         SettingsSearchEntry(R.string.settings_home_page_show_history_forum, SettingsDestination.HABIT, keywords = listOf("经过贴吧", "最近逛的吧"), anchor = "browse"),
     )
 
@@ -107,8 +118,12 @@ internal object SettingsSearchIndex {
         return SettingsSearchIndexedEntry(entry, title, summary, py.replace(" ", ""), initials)
     }
 
-    fun build(context: Context): List<SettingsSearchIndexedEntry> =
-        entries.map { indexedEntry(context, it) }
+    fun build(context: Context, glass: Boolean): List<SettingsSearchIndexedEntry> =
+        entries.filter { appearanceOptionVisible(it.anchor, glass, Build.VERSION.SDK_INT) }.map { entry ->
+            val glassOnly = entry.titleRes == R.string.flow_glass_label || entry.titleRes == R.string.flow_interface_glass
+            val resolved = if (!glass && glassOnly) entry.copy(summaryRes = R.string.flow_requires_glass) else entry
+            indexedEntry(context, resolved)
+        }
 
     /** 多词检索打分：值越小越靠前，null 表示不命中。 */
     fun search(query: String, index: List<SettingsSearchIndexedEntry>): List<SettingsSearchIndexedEntry> {
@@ -128,9 +143,9 @@ internal object SettingsSearchIndex {
     }
 
     private fun scoreOf(term: String, item: SettingsSearchIndexedEntry): Int? = when {
-        item.title.contains(term) -> 0
-        item.summary.contains(term) -> 1
-        item.entry.keywords.any { it.contains(term) || term.contains(it) } -> 2
+        item.title.contains(term, ignoreCase = true) -> 0
+        item.summary.contains(term, ignoreCase = true) -> 1
+        item.entry.keywords.any { it.contains(term, ignoreCase = true) || term.contains(it, ignoreCase = true) } -> 2
         item.pinyin.contains(term) -> 3
         item.initials.startsWith(term) -> 4
         isSubsequence(term, item.pinyin) -> 6

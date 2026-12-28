@@ -1,5 +1,19 @@
 package com.huanchengfly.tieba.post.ui.page.main
 
+
+import androidx.compose.foundation.layout.consumeWindowInsets
+import com.huanchengfly.tieba.post.ui.page.main.home.HomeUiState
+import kotlinx.collections.immutable.persistentListOf
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.huanchengfly.tieba.post.ui.page.destinations.ReplyPageDestination
+import androidx.compose.animation.AnimatedVisibilityScope
+import com.huanchengfly.tieba.post.ui.widgets.compose.LocalThreadVisibility
+
 import com.huanchengfly.tieba.post.utils.localDataOwner
 import androidx.compose.runtime.key
 import androidx.activity.compose.BackHandler
@@ -7,65 +21,72 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseInCubic
 import androidx.compose.animation.core.EaseOutCubic
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
-import androidx.compose.animation.graphics.res.animatedVectorResource
-import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import com.huanchengfly.tieba.post.ui.widgets.compose.DockShellHeight
+import com.huanchengfly.tieba.post.ui.widgets.compose.DockBottomMargin
+import com.huanchengfly.tieba.post.ui.widgets.compose.FloatingDock
+import com.huanchengfly.tieba.post.ui.widgets.compose.bottomBarPlacement
+import androidx.navigation.NavBackStackEntry
+import androidx.compose.animation.slideOutHorizontally
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Velocity
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.huanchengfly.tieba.post.ui.widgets.compose.RefreshCircleIcon
-import com.huanchengfly.tieba.post.ui.widgets.compose.DockAutoHideTranslate
-import com.huanchengfly.tieba.post.ui.widgets.compose.DockBottomMargin
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
-import com.huanchengfly.tieba.post.LocalDevicePosture
 import com.huanchengfly.tieba.post.LocalMainTabRequest
 import com.huanchengfly.tieba.post.LocalNotificationCountFlow
 import com.huanchengfly.tieba.post.R
@@ -77,10 +98,10 @@ import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.dataStore
 import com.huanchengfly.tieba.post.collectPreferenceAsState
 import com.huanchengfly.tieba.post.rememberPreferenceAsState
-import com.huanchengfly.tieba.post.ui.common.anim.MotionTokens
+import com.huanchengfly.tieba.post.ui.theme.flow.bottomBarEnter
+import com.huanchengfly.tieba.post.ui.theme.flow.bottomBarExit
+import com.huanchengfly.tieba.post.ui.theme.flow.dockSpace
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowHeightSizeClass
-import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.main.explore.ExplorePage
 import com.huanchengfly.tieba.post.ui.page.main.home.HomePage
@@ -88,56 +109,35 @@ import com.huanchengfly.tieba.post.ui.page.main.home.HomeUiIntent
 import com.huanchengfly.tieba.post.ui.page.main.home.HomeViewModel
 import com.huanchengfly.tieba.post.ui.page.main.notifications.NotificationsHubPage
 import com.huanchengfly.tieba.post.ui.page.main.user.UserPage
-import com.huanchengfly.tieba.post.ui.utils.DevicePosture
-import com.huanchengfly.tieba.post.ui.utils.MainNavigationContentPosition
-import com.huanchengfly.tieba.post.ui.utils.MainNavigationType
-import com.huanchengfly.tieba.post.ui.widgets.compose.FloatingDock
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
-import com.huanchengfly.tieba.post.ui.widgets.compose.SplashState
 import com.huanchengfly.tieba.post.utils.appPreferences
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootNavGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.ui.page.chat.rememberImSessions
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 
-/** 底栏「消息」tab 的 id：外部入口（通知、快捷方式）按 id 定位，避免 hideExplore 造成的索引漂移。 */
-const val MAIN_TAB_ID_NOTIFICATION = "notification"
 
 @Composable
 private fun NavigationWrapper(
     currentPosition: Int,
-    onChangePosition: (position: Int) -> Unit,
-    onReselected: (position: Int) -> Unit,
+    onSelect: (Int) -> Unit,
     navigationItems: ImmutableList<NavigationItem>,
-    navigationType: MainNavigationType,
-    navigationContentPosition: MainNavigationContentPosition,
+    layout: MainNavigationLayout,
+    centered: Boolean,
     content: @Composable () -> Unit,
 ) {
     Row(modifier = Modifier.fillMaxSize()) {
-        AnimatedVisibility(visible = navigationType == MainNavigationType.PERMANENT_NAVIGATION_DRAWER) {
-            NavigationDrawerContent(
+        if (layout.side) {
+            GlassSidebar(
                 currentPosition = currentPosition,
-                onChangePosition = onChangePosition,
-                onReselected = onReselected,
+                onSelect = onSelect,
                 navigationItems = navigationItems,
-                navigationContentPosition = navigationContentPosition
-            )
-        }
-        AnimatedVisibility(visible = navigationType == MainNavigationType.NAVIGATION_RAIL) {
-            NavigationRail(
-                currentPosition = currentPosition,
-                onChangePosition = onChangePosition,
-                onReselected = onReselected,
-                navigationItems = navigationItems,
-                navigationContentPosition = navigationContentPosition
+                centered = centered, wide = layout == MainNavigationLayout.Sidebar
             )
         }
         Column(
@@ -150,19 +150,18 @@ private fun NavigationWrapper(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalAnimationGraphicsApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @RootNavGraph(start = true)
 @Destination
 @Composable
 fun MainPage(
     navigator: DestinationsNavigator,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+    navBackStackEntry: NavBackStackEntry,
     viewModel: MainViewModel = pageViewModel<MainUiIntent, MainViewModel>(emptyList()),
 ) {
     val windowSizeClass = LocalWindowSizeClass.current
     val account = LocalAccount.current
-    val windowHeightSizeClass by rememberUpdatedState(newValue = windowSizeClass.heightSizeClass)
-    val windowWidthSizeClass by rememberUpdatedState(newValue = windowSizeClass.widthSizeClass)
-    val foldingDevicePosture by LocalDevicePosture.current
 
     val messageCount by viewModel.uiState.collectPartialAsState(
         prop1 = MainUiState::messageCount,
@@ -170,16 +169,15 @@ fun MainPage(
     )
 
     val privateMessageCount = rememberImSessions().sumOf { it.unreadCount }
-    val totalMessageCount = messageCount + privateMessageCount
 
     val notificationCountFlow = LocalNotificationCountFlow.current
-    LaunchedEffect(null) {
+    LaunchedEffect(notificationCountFlow, viewModel) {
         notificationCountFlow.collect {
             viewModel.send(MainUiIntent.NewMessage.Receive(it))
         }
     }
 
-    val hideExplore by rememberPreferenceAsState(
+    val hideExplore by LocalContext.current.dataStore.collectPreferenceAsState(
         key = booleanPreferencesKey("hideExplore"),
         defaultValue = LocalContext.current.appPreferences.hideExplore
     )
@@ -191,31 +189,13 @@ fun MainPage(
         key = intPreferencesKey("defaultStart"),
         defaultValue = LocalContext.current.appPreferences.defaultStart
     )
-    val pageCount by remember {
-        derivedStateOf {
-            if (hideExplore) 3 else 4
-        }
-    }
-    var currentPosition by rememberSaveable {
-        mutableIntStateOf(if (hideExplore && defaultStart > 0) defaultStart - 1 else defaultStart)
-    }
-
-    val onChangePosition: (Int) -> Unit = { currentPosition = it }
-
-    // 启动屏就绪兜底：起始页非首页时（动态/消息/我的），
-    // HomePage 不会组合、无法触发 markReady，此处补位避免启动屏只能等超时退场；
-    // 账号首轮加载（登录态冷启动改为后台读库）完成前不得退场，避免闪现未登录态
-    val accountsLoaded by AccountUtil.accountsLoaded.collectAsState()
-    LaunchedEffect(currentPosition != 0, accountsLoaded) {
-        if (currentPosition != 0 && accountsLoaded) {
-            SplashState.markReady()
-        }
-    }
-
-    LaunchedEffect(hideExplore) {
-        if (currentPosition == 3 && hideExplore) {
-            currentPosition = 2
-        }
+    var selectedTab by rememberSaveable {
+        mutableStateOf(when (defaultStart) {
+            1 -> if (hideExplore) "home" else "explore"
+            2 -> MAIN_TAB_ID_NOTIFICATION
+            3 -> "user"
+            else -> "home"
+        })
     }
 
     val homeOwner = localDataOwner(account?.uid)
@@ -224,232 +204,137 @@ fun MainPage(
         key = "home_$homeOwner",
     )
 
-    val coroutineScope = rememberCoroutineScope()
-    val themeColors = ExtendedTheme.colors
-    val navigationItems by remember(privateMessageCount, account?.uid) {
-        derivedStateOf {
-            listOfNotNull(
-                NavigationItem(
-                    id = "home",
-                    icon = { AnimatedImageVector.animatedVectorResource(id = R.drawable.ic_animated_rounded_home) },
-                    title = { stringResource(id = R.string.title_main) },
-                    content = {
-                        key(homeOwner) {
-                            HomePage(
-                                viewModel = homeViewModel,
-                                canOpenExplore = !LocalContext.current.appPreferences.hideExplore
-                            ) {
-                                onChangePosition(1)
-                            }
-                        }
-                    }
-                ),
-                if (hideExplore) null
-                else NavigationItem(
-                    id = "explore",
-                    icon = {
-                        AnimatedImageVector.animatedVectorResource(id = R.drawable.ic_animated_toy_fans)
-                    },
-                    // 只有「当前就在动态页且列表不在顶部」时才替换为回顶按钮
-                    altIcon = if (MainTabUiState.exploreAtTop ||
-                        MainTabUiState.currentTabId != "explore"
-                    ) {
-                        null
-                    } else {
-                        { RefreshCircleIcon(spinSignal = MainTabUiState.reselectTick) }
-                    },
-                    title = { stringResource(id = R.string.title_explore) },
-                    content = {
-                        ExplorePage()
-                    }
-                ),
-                NavigationItem(
-                    id = MAIN_TAB_ID_NOTIFICATION,
-                    icon = {
-                        AnimatedImageVector.animatedVectorResource(id = R.drawable.ic_animated_rounded_notifications)
-                    },
-                    title = { stringResource(id = R.string.title_notifications) },
-                    badge = totalMessageCount > 0 && !hideNotificationDot,
-                    badgeText = "$totalMessageCount",
-                    onClick = {
-                        viewModel.send(MainUiIntent.NewMessage.Clear)
-                    },
-                    content = {
-                        NotificationsHubPage()
-                    }
-                ),
-                NavigationItem(
-                    id = "user",
-                    icon = {
-                        AnimatedImageVector.animatedVectorResource(id = R.drawable.ic_animated_rounded_person)
-                    },
-                    title = { stringResource(id = R.string.title_user) },
-                    content = {
-                        UserPage()
-                    }
-                ),
-            ).toImmutableList()
+    var showForumPicker by remember(account?.uid) { mutableStateOf(false) }
+    val forums by homeViewModel.uiState.collectPartialAsState(HomeUiState::forums, persistentListOf())
+    if (showForumPicker) {
+        PostForumPicker(forums, onDismiss = { showForumPicker = false }) { id, name ->
+            showForumPicker = false
+            navigator.navigate(ReplyPageDestination(forumId = id, forumName = name, threadId = 0L))
         }
     }
+    val coroutineScope = rememberCoroutineScope()
+    val themeColors = ExtendedTheme.colors
+    val unread = if (hideNotificationDot) 0 else messageCount + privateMessageCount
+    val showRefresh = !MainTabUiState.exploreAtTop && MainTabUiState.currentTabId == "explore"
+    val navigationItems = remember(hideExplore, unread, showRefresh) {
+        MainTabs.items(hideExplore, unread, showRefresh)
+    }
+    val routes = remember(hideExplore) { MainRoute.visible(hideExplore) }
+    val selectedIndex = routes.indexOfFirst { it.id == selectedTab }
+    val safeCurrentPosition = if (selectedIndex >= 0) selectedIndex else routes.indexOf(MainRoute.Spaces)
+    val visibleTab = routes[safeCurrentPosition].id
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val glassDesign = LocalFlowDesign.current == FlowDesign.Glass
+    val headerCompose = !glassDesign || themeColors.isNightMode
+    var reselectSignal by remember { mutableStateOf(TabReselectSignal()) }
 
-    // 通知/快捷方式入口：按 tab id 切换底栏（冷启动时请求已在 StateFlow 中等待首次组合消费）
+    fun navigateTo(target: String, source: TabSource) {
+        val action = resolveTabAction(routes, selectedTab, target, source) ?: return
+        selectedTab = action.route.id
+        if (action.reselect) {
+            reselectSignal = TabReselectSignal(action.route.id, reselectSignal.tick + 1)
+            MainTabUiState.reselectTick++
+        }
+        if (action.clearInbox) viewModel.send(MainUiIntent.NewMessage.Clear)
+    }
+    val onSelect: (Int) -> Unit = { index ->
+        routes.getOrNull(index)?.let { navigateTo(it.id, TabSource.Control) }
+    }
     val mainTabRequest = LocalMainTabRequest.current
+    val openRequest by androidx.compose.runtime.rememberUpdatedState<(String) -> Unit> {
+        navigateTo(it, TabSource.Shortcut)
+    }
     LaunchedEffect(mainTabRequest) {
         mainTabRequest.tabId.collect { tabId ->
             if (tabId != null) {
-                val index = navigationItems.indexOfFirst { it.id == tabId }
-                if (index >= 0) {
-                    currentPosition = index
-                }
+                openRequest(tabId)
                 mainTabRequest.consume()
             }
         }
     }
-
-    // hideExplore 变化或进程恢复时 currentPosition 可能短暂越界（如保存了 3 但列表已缩到 3 项），
-    // 复位 LaunchedEffect 要到组合之后才跑；所有读取统一走安全夹取，避免绘制期越界闪退（issue #8）
-    val safeCurrentPosition = currentPosition.coerceIn(0, navigationItems.lastIndex)
-    val navigationType by remember {
-        derivedStateOf {
-            when (windowWidthSizeClass) {
-                WindowWidthSizeClass.Compact -> {
-                    MainNavigationType.BOTTOM_NAVIGATION
-                }
-
-                WindowWidthSizeClass.Medium -> {
-                    MainNavigationType.NAVIGATION_RAIL
-                }
-
-                WindowWidthSizeClass.Expanded -> {
-                    if (foldingDevicePosture is DevicePosture.BookPosture) {
-                        MainNavigationType.NAVIGATION_RAIL
-                    } else {
-                        MainNavigationType.PERMANENT_NAVIGATION_DRAWER
-                    }
-                }
-
-                else -> {
-                    MainNavigationType.BOTTOM_NAVIGATION
-                }
-            }
-        }
-    }
-
-    /**
-     * Content inside Navigation Rail/Drawer can also be positioned at top, bottom or center for
-     * ergonomics and reachability depending upon the height of the device.
-     */
-    val navigationContentPosition by remember {
-        derivedStateOf {
-            when (windowHeightSizeClass) {
-                WindowHeightSizeClass.Compact -> {
-                    MainNavigationContentPosition.TOP
-                }
-
-                WindowHeightSizeClass.Medium,
-                WindowHeightSizeClass.Expanded -> {
-                    MainNavigationContentPosition.CENTER
-                }
-
-                else -> {
-                    MainNavigationContentPosition.TOP
-                }
-            }
-        }
-    }
-    // 再次点击当前标签：既发全局事件，也通过 CompositionLocal 递增 tick，
-    // 页面可直接监听（避免事件转发链断掉时点了没反应）
-    var reselectSignal by remember { mutableStateOf(TabReselectSignal()) }
-    val onReselected: (Int) -> Unit = { position ->
-        val tabId = navigationItems[position.coerceIn(0, navigationItems.lastIndex)].id
-        // 只走 tick 这一条路径，避免同时发 GlobalEvent 导致刷新两次
-        reselectSignal = TabReselectSignal(tabId, reselectSignal.tick + 1)
-        MainTabUiState.reselectTick++
-    }
-    val floatingBottomNav by rememberPreferenceAsState(
-        key = booleanPreferencesKey("floatingBottomNav"),
-        defaultValue = LocalContext.current.appPreferences.floatingBottomNav
-    )
-    // 液态玻璃底栏的采样源:内容层经 layerBackdrop 录制,Dock 从中折射采样
-    val glassBackdropBaseColor = ExtendedTheme.colors.background
-    val glassBackdrop = rememberLayerBackdrop {
-        drawRect(glassBackdropBaseColor)
-        drawContent()
-    }
     val saveableStateHolder = rememberSaveableStateHolder()
-    // 真悬浮布局:胶囊叠于内容之上,内容 edge-to-edge;经典贴底/Rail 模式沿用 Scaffold 避让
-    val floatingLayout = navigationType == MainNavigationType.BOTTOM_NAVIGATION && floatingBottomNav
-    // M2 Scaffold 不做系统 insets 避让(contentWindowInsets 传的是全 0),悬浮模式下底部
-    // 导航栏区域需在此统一补足:呼吸位 = 胶囊高 + 底边距 + 呼吸(84dp) + 系统导航栏,
-    // 列表末项才能完整滚出胶囊,加载提示胶囊也停在这条线上。
-    val navigationBarsInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    // 滚动自动隐藏悬浮底栏：列表上滑（内容下滚）收起、下滑（回滚）唤出（issue #16）
-    val autoHideBottomBar by rememberPreferenceAsState(
-        key = booleanPreferencesKey("auto_hide_bottom_bar"),
-        defaultValue = LocalContext.current.appPreferences.autoHideBottomBar
+    val glassAutoHide by LocalContext.current.dataStore.collectPreferenceAsState(booleanPreferencesKey(FlowDesign.Glass.hideBarKey), true)
+    val pixelAutoHide by LocalContext.current.dataStore.collectPreferenceAsState(booleanPreferencesKey(FlowDesign.Pixel.hideBarKey), false)
+    val glassFloating by LocalContext.current.dataStore.collectPreferenceAsState(booleanPreferencesKey("floatingBottomNav"), true)
+    val pixelFloating by LocalContext.current.dataStore.collectPreferenceAsState(booleanPreferencesKey(com.huanchengfly.tieba.post.ui.theme.flow.PixelFloatingNavigationKey), false)
+    val legacyRightHandMode by LocalContext.current.dataStore.collectPreferenceAsState(booleanPreferencesKey(com.huanchengfly.tieba.post.ui.theme.flow.RightHandNavigationKey), false)
+    val savedNavigationHand by LocalContext.current.dataStore.collectPreferenceAsState(
+        androidx.datastore.preferences.core.stringPreferencesKey(com.huanchengfly.tieba.post.ui.theme.flow.NavigationHandKey), "",
     )
-    val dockAutoHide = floatingLayout && autoHideBottomBar
-    var dockHiddenByScroll by remember { mutableStateOf(false) }
-    val dockAutoHideConnection = remember {
+    val navigationHand = savedNavigationHand.ifEmpty { if (legacyRightHandMode) "right" else "default" }
+    val autoHideBottomBar = if (glassDesign) glassAutoHide else pixelAutoHide
+    val fadePages = com.huanchengfly.tieba.post.ui.theme.flow.LocalPageFade.current
+    val layout = MainNavigationLayout.resolve(LocalFlowDesign.current, windowSizeClass, glassFloating, pixelFloating)
+    val glassStrength = com.huanchengfly.tieba.post.ui.widgets.compose.glassSamplingStrength(dock = true)
+    val floating = layout == MainNavigationLayout.Floating
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val backdropColor = themeColors.background
+    val backdrop = if (floating && glassStrength > 0f) rememberLayerBackdrop { drawRect(backdropColor); drawContent() } else null
+    val dockAutoHide = !layout.side && autoHideBottomBar
+    var dockHiddenByScroll by remember(safeCurrentPosition, dockAutoHide, floating) { mutableStateOf(false) }
+    val showDock = !dockAutoHide || !dockHiddenByScroll
+    val floatingDockSpace = if (floating) dockSpace(
+        showDock, (if (glassDesign) DockShellHeight else FlowSpacing.navBar) + DockBottomMargin, glassDesign
+    ) else 0.dp
+    val hideThreshold = with(LocalDensity.current) { 28.dp.toPx() }
+    val dockAutoHideConnection = remember(safeCurrentPosition, hideThreshold, dockAutoHide, floating) {
         object : NestedScrollConnection {
-            // 拖拽相位：拖动方向直接判定（onPostScroll 只收未消费的过滚动量，接不到正常滚动）
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -3f) dockHiddenByScroll = true
-                else if (available.y > 3f) dockHiddenByScroll = false
-                return Offset.Zero
-            }
+            private var distance = 0f
 
-            // 甩动相位：惯性速度方向判定（fling 不逐帧走 preScroll）
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (available.y < -100f) dockHiddenByScroll = true
-                else if (available.y > 100f) dockHiddenByScroll = false
-                return Velocity.Zero
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                val delta = consumed.y
+                if (source != NestedScrollSource.UserInput || delta == 0f) return Offset.Zero
+                if (distance * delta < 0f) distance = 0f
+                distance = (distance + delta).coerceIn(-hideThreshold, hideThreshold)
+                if (distance <= -hideThreshold) dockHiddenByScroll = true
+                if (delta > 0f) dockHiddenByScroll = false
+                return Offset.Zero
             }
         }
     }
     // 切换底部标签时唤出底栏，避免新列表带着隐藏状态出现
-    LaunchedEffect(safeCurrentPosition) {
-        dockHiddenByScroll = false
-        MainTabUiState.currentTabId = navigationItems.getOrNull(safeCurrentPosition)?.id ?: "home"
+    LaunchedEffect(visibleTab, selectedTab) {
+        if (selectedIndex < 0 && routes.none { it.id == selectedTab }) selectedTab = visibleTab
+        MainTabUiState.currentTabId = visibleTab
     }
-    val density = LocalDensity.current
-    val dockHideTranslatePx = with(density) { (DockAutoHideTranslate + navigationBarsInset).toPx() }
-    val dockHideProgress by animateFloatAsState(
-        targetValue = if (dockHiddenByScroll) 1f else 0f,
-        animationSpec = tween(durationMillis = 220, easing = EaseOutCubic),
-        label = "dockHideProgress"
-    )
     ProvideNavigator(navigator = navigator) {
-        CompositionLocalProvider(LocalTabReselect provides reselectSignal) {
+        CompositionLocalProvider(
+            LocalTabReselect provides reselectSignal,
+            LocalThreadVisibility provides animatedVisibilityScope,
+        ) {
         NavigationWrapper(
             currentPosition = safeCurrentPosition,
-            onChangePosition = onChangePosition,
-            onReselected = onReselected,
+            onSelect = onSelect,
             navigationItems = navigationItems,
-            navigationType = navigationType,
-            navigationContentPosition = navigationContentPosition
+            layout = layout,
+            centered = centerSidebar(windowSizeClass)
         ) {
             CompositionLocalProvider(
-                LocalMainBottomInsets provides if (floatingLayout) {
-                    MainBottomBreathing + navigationBarsInset
-                } else 0.dp
+                LocalMainBottomInsets provides if (floating) bottomInset + floatingDockSpace else 0.dp
             ) {
+                val barPlacement = animatedVisibilityScope.bottomBarPlacement()
                 MyScaffold(
                     backgroundColor = Color.Transparent,
                     modifier = Modifier.fillMaxSize(),
-                    // 悬浮模式:bottomBar 槽留空,M2 Scaffold 内容自然 edge-to-edge,
-                    // 底部由各列表的 LocalMainBottomInsets 呼吸位接管
                     bottomBar = {
+                        if (layout == MainNavigationLayout.Attached) Box(barPlacement) {
                         AnimatedVisibility(
-                            visible = navigationType == MainNavigationType.BOTTOM_NAVIGATION && !floatingBottomNav
+                            visible = showDock,
+                            enter = bottomBarEnter(glassDesign, false),
+                            exit = bottomBarExit(glassDesign, false),
                         ) {
                             BottomNavigation(
                                 currentPosition = safeCurrentPosition,
-                                onChangePosition = onChangePosition,
-                                onReselected = onReselected,
+                                onSelect = onSelect,
                                 navigationItems = navigationItems,
                                 themeColors = themeColors,
+                                navigationHand = navigationHand,
                             )
+                        }
                         }
                     }
                 ) { paddingValues ->
@@ -463,45 +348,65 @@ fun MainPage(
                             )
                     ) {
                         AnimatedContent(
-                            targetState = safeCurrentPosition,
+                            targetState = visibleTab,
                             transitionSpec = {
-                                (fadeIn(tween(durationMillis = MotionTokens.DurationNormal, delayMillis = 60, easing = MotionTokens.EasingEnter)) togetherWith
-                                        fadeOut(tween(durationMillis = MotionTokens.DurationExit, easing = MotionTokens.EasingExit)))
+                                com.huanchengfly.tieba.post.ui.theme.flow.mainPageTransform(
+                                    glassDesign, fadePages, navigationItems.indexOfFirst { it.id == targetState } >
+                                        navigationItems.indexOfFirst { it.id == initialState }, rtl
+                                )
                             },
                             label = "mainPageContent",
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .then(
-                                    if (floatingLayout) {
-                                        Modifier.layerBackdrop(glassBackdrop)
-                                    } else Modifier
-                                ),
+                            modifier = Modifier.fillMaxSize().clipToBounds().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier),
                         ) { page ->
-                            val safePage = page.coerceIn(0, navigationItems.lastIndex)
-                            Box(modifier = Modifier.padding(paddingValues)) {
-                                saveableStateHolder.SaveableStateProvider(navigationItems[safePage].id) {
-                                    navigationItems[safePage].content()
+                            val route = routes.firstOrNull { it.id == page } ?: return@AnimatedContent
+                            Box(
+                                modifier = Modifier.fillMaxSize()
+                                    .background(backdropColor)
+                                    .padding(paddingValues),
+                            ) {
+                                saveableStateHolder.SaveableStateProvider(page) {
+                                    when (route) {
+                                        MainRoute.Discover -> ExplorePage(
+                                            onCompose = if (headerCompose && account != null && forums.isNotEmpty())
+                                                ({ showForumPicker = true }) else null
+                                        )
+                                        MainRoute.Spaces -> key(homeOwner) {
+                                            HomePage(viewModel = homeViewModel, canOpenExplore = !hideExplore) {
+                                                navigateTo(MainRoute.Discover.id, TabSource.Internal)
+                                            }
+                                        }
+                                        MainRoute.Inbox -> NotificationsHubPage()
+                                        MainRoute.Profile -> UserPage()
+                                    }
                                 }
                             }
                         }
-                        if (floatingLayout) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = DockBottomMargin + navigationBarsInset)
-                                    .offset {
-                                        IntOffset(0, (dockHideTranslatePx * dockHideProgress).roundToInt())
-                                    }
-                            ) {
-                                FloatingDock(
-                                    currentPosition = safeCurrentPosition,
-                                    onChangePosition = onChangePosition,
-                                    onReselected = onReselected,
-                                    navigationItems = navigationItems,
-                                    backdrop = glassBackdrop,
-                                    themeColors = themeColors,
-                                )
-                            }
+                        if (floating) AnimatedVisibility(
+                            visible = showDock,
+                            modifier = Modifier.align(when (navigationHand) { "left" -> Alignment.BottomStart; "right" -> Alignment.BottomEnd; else -> Alignment.BottomCenter }).then(barPlacement).padding(bottom = bottomInset + DockBottomMargin),
+                            enter = bottomBarEnter(glassDesign, true),
+                            exit = bottomBarExit(glassDesign, true),
+                        ) {
+                            if (!glassDesign) {
+                                PixelFloatingBottomBar(safeCurrentPosition, navigationItems, navigationHand, onSelect)
+                            } else FloatingDock(
+                                currentPosition = safeCurrentPosition,
+                                onSelect = onSelect,
+                                navigationItems = navigationItems,
+                                navigationHand = navigationHand,
+                                backdrop = backdrop,
+                                glassStrength = glassStrength,
+                            )
+                        }
+                        if (!headerCompose && navigationItems[safeCurrentPosition].id == "explore" && account != null && forums.isNotEmpty()) {
+                            PostLauncher(
+                                glass = glassDesign,
+                                onClick = { showForumPicker = true },
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(paddingValues)
+                                    .consumeWindowInsets(paddingValues).navigationBarsPadding()
+                                    .padding(bottom = floatingDockSpace)
+                                    .padding(FlowSpacing.gutter)
+                            )
                         }
                     }
                 }
@@ -509,8 +414,8 @@ fun MainPage(
         }
         }
     }
-    BackHandler(enabled = currentPosition != 0) {
-        currentPosition = 0
+    BackHandler(enabled = safeCurrentPosition != 0) {
+        navigateTo(routes.first().id, TabSource.Internal)
     }
 }
 
@@ -522,3 +427,39 @@ fun MainPage(
 
 
 
+
+// Both the settings preview and live navigation use this presentation model.
+internal object MainTabs {
+    private val discover = NavigationItem(
+        id = MainRoute.Discover.id,
+        stateIcon = { selected -> if (selected) Icons.Rounded.Explore else Icons.Outlined.Explore },
+        title = { stringResource(id = R.string.flow_discover) },
+    )
+    private val spaces = NavigationItem(
+        id = MainRoute.Spaces.id,
+        stateIcon = { selected -> if (selected) Icons.Rounded.Groups else Icons.Outlined.Groups },
+        title = { stringResource(id = R.string.flow_spaces) },
+    )
+    private val inbox = NavigationItem(
+        id = MainRoute.Inbox.id,
+        stateIcon = { selected -> if (selected) Icons.Rounded.Forum else Icons.Outlined.Forum },
+        title = { stringResource(id = R.string.flow_inbox) },
+    )
+    private val profile = NavigationItem(
+        id = MainRoute.Profile.id,
+        stateIcon = { selected -> if (selected) Icons.Rounded.Person else Icons.Outlined.Person },
+        title = { stringResource(id = R.string.title_user) },
+    )
+
+    fun items(hideExplore: Boolean, unread: Int = 0, showRefresh: Boolean = false) =
+        MainRoute.visible(hideExplore).map { route ->
+            when (route) {
+                MainRoute.Discover -> if (showRefresh) discover.copy(
+                    altIcon = { RefreshCircleIcon(spinSignal = MainTabUiState.reselectTick) }
+                ) else discover
+                MainRoute.Spaces -> spaces
+                MainRoute.Inbox -> inbox.copy(unreadCount = unread)
+                MainRoute.Profile -> profile
+            }
+        }.toImmutableList()
+}

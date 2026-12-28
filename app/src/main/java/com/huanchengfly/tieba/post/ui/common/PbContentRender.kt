@@ -1,6 +1,7 @@
 package com.huanchengfly.tieba.post.ui.common
 
 import androidx.compose.foundation.clickable
+import com.huanchengfly.tieba.post.ui.widgets.compose.pixelPhotoEdge
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -184,19 +185,24 @@ data class PicContentRender(
     }
 
     @Composable
-    fun FullWidthRender() {
+    fun FullWidthRender(modifier: Modifier = Modifier, previewRatio: Float? = null, previewKey: String? = null) {
+        val ratio = remember(picUrl, width, height, previewRatio) {
+            mutableStateOf(if (width > 0 && height > 0) width.toFloat() / height else previewRatio)
+        }
         val context = LocalContext.current
         NetworkImage(
             imageUri = picUrl,
             contentDescription = stringResource(id = R.string.desc_image),
-            modifier = Modifier
+            modifier = modifier
                 .focusable()
+                .pixelPhotoEdge(RoundedCornerShape(context.appPreferences.radius.dp))
                 .clip(RoundedCornerShape(context.appPreferences.radius.dp))
                 .fillMaxWidth()
-                .aspectRatio(
-                    if (width > 0 && height > 0) width * 1f / height
-                    else 1f
-                ),
+                .aspectRatio(ratio.value ?: (4f / 3f)),
+            previewCacheKey = previewKey,
+            onDecodedSize = if (ratio.value == null) ({ size ->
+                if (size.width > 0 && size.height > 0) ratio.value = size.width.toFloat() / size.height
+            }) else null,
             photoViewData = photoViewData,
             contentScale = ContentScale.Crop,
             showRetry = true,
@@ -361,6 +367,9 @@ fun PicWaterfallContentRender(
     modifier: Modifier = Modifier,
     horizontalSpacing: Dp = 8.dp,
     verticalSpacing: Dp = 8.dp,
+    firstImageRatio: Float? = null,
+    previewThreadId: Long = 0L,
+    firstImageModifier: Modifier = Modifier,
 ) {
     if (images.isEmpty()) return
 
@@ -385,7 +394,16 @@ fun PicWaterfallContentRender(
                 verticalArrangement = Arrangement.spacedBy(verticalSpacing)
             ) {
                 columnImages.forEach { image ->
-                    image.FullWidthRender()
+                    val first = image === images.first()
+                    val preview = remember(previewThreadId, image.picId) {
+                        com.huanchengfly.tieba.post.ui.widgets.compose.ThreadPhotoPreviews
+                            .cacheKey(previewThreadId, image.picId)
+                    }
+                    image.FullWidthRender(
+                        if (first) firstImageModifier else Modifier,
+                        if (first) firstImageRatio else null,
+                        preview,
+                    )
                 }
             }
         }
@@ -437,8 +455,26 @@ fun PbContentText(
     val navigator = LocalNavigator.current
 
     val layoutResult = remember { mutableStateOf<TextLayoutResult?>(null) }
+    val palette = com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme.colors
+    val neutralLinks = com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign.current ==
+        com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign.Glass && palette.isNightMode
+    val linkTint = palette.text
+    val styledText = remember(text, neutralLinks, linkTint) {
+        val links = if (neutralLinks) text.getStringAnnotations(0, text.length)
+            .filter { it.tag == "url" || it.tag == "user" } else emptyList()
+        if (links.isEmpty()) text else androidx.compose.ui.text.buildAnnotatedString {
+            append(text)
+            links.forEach { link ->
+                addStyle(androidx.compose.ui.text.SpanStyle(
+                    color = linkTint,
+                    fontWeight = FontWeight.Medium,
+                    textDecoration = if (link.tag == "url") TextDecoration.Underline else null,
+                ), link.start, link.end)
+            }
+        }
+    }
     EmoticonText(
-        text = text,
+        text = styledText,
         modifier = modifier.pointerInput(Unit) {
             awaitEachGesture {
                 val change = awaitFirstDown()

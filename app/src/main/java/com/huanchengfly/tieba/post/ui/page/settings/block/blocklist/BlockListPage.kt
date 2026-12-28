@@ -1,5 +1,9 @@
 package com.huanchengfly.tieba.post.ui.page.settings.block.blocklist
 
+import androidx.compose.ui.graphics.graphicsLayer
+
+import com.huanchengfly.tieba.post.ui.widgets.compose.MenuLabel
+
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -21,11 +25,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.Checkbox
-import androidx.compose.material.DropdownMenuItem
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformChoice
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Tab
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -45,7 +55,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
+import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,15 +69,14 @@ import com.huanchengfly.tieba.post.arch.onEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.models.database.Block
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.page.main.BottomNavigationDivider
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.LocalSnackbarHostState
 import com.huanchengfly.tieba.post.ui.widgets.compose.LongClickMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
-import com.huanchengfly.tieba.post.ui.widgets.compose.PagerTabIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowSegment
 import com.huanchengfly.tieba.post.ui.widgets.compose.PromptDialog
-import com.huanchengfly.tieba.post.ui.widgets.compose.TabRow
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowSegmentedPill
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
@@ -89,11 +98,13 @@ fun BlockListPage(
     val dialogState = rememberDialogState()
     var isRegex by remember { mutableStateOf(false) } // 记录是否为正则
     PromptDialog(
+        canConfirm = { parseKeywordRule(it, isRegex).isNotEmpty() },
+        onCancel = { isRegex = false },
         onConfirm = {
             viewModel.send(
                 BlockListUiIntent.Add(
                     category = addBlockCategory,
-                    keywords =  if (isRegex) listOf(it) else it.split(" "), // 避免正则中的空格导致正则失效
+                    keywords = parseKeywordRule(it, isRegex),
                     isRegex = isRegex // 传递正则状态
                 )
             )
@@ -108,19 +119,19 @@ fun BlockListPage(
         }
     ) {
         Column {
-            Text(text = stringResource(id = R.string.tip_add_block))
+            Text(text = stringResource(when {
+                isRegex && addBlockCategory == Block.CATEGORY_WHITE_LIST -> R.string.tip_allow_pattern
+                isRegex -> R.string.tip_block_pattern
+                addBlockCategory == Block.CATEGORY_WHITE_LIST -> R.string.tip_allow_keyword
+                else -> R.string.tip_add_block
+            }))
             Spacer(modifier = Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = isRegex,
-                    onCheckedChange = { isRegex = it }
-                )
-                Text(text = "作为正则表达式")
-            }
+            PlatformChoice("作为正则表达式", isRegex, { isRegex = it }, Modifier.fillMaxWidth())
         }
     }
 
     val context = LocalContext.current
+    val pagerMotion = com.huanchengfly.tieba.post.ui.theme.flow.rememberFlowPagerMotion()
     val pagerState = rememberPagerState { 2 }
     val coroutineScope = rememberCoroutineScope()
     val blackList by viewModel.uiState.collectPartialAsState(
@@ -136,7 +147,7 @@ fun BlockListPage(
         initial = false
     )
     MyScaffold(
-        backgroundColor = Color.Transparent,
+        backgroundColor = com.huanchengfly.tieba.post.ui.page.settings.components.settingsCanvas,
         topBar = {
             TitleCentredToolbar(
                 title = {
@@ -149,90 +160,22 @@ fun BlockListPage(
                     BackNavigationIcon(onBackPressed = { navigator.navigateUp() })
                 },
                 content = {
-                    TabRow(
-                        selectedTabIndex = pagerState.currentPage,
-                        indicator = { tabPositions ->
-                            PagerTabIndicator(
-                                pagerState = pagerState,
-                                tabPositions = tabPositions
-                            )
-                        },
-                        divider = {},
-                        backgroundColor = Color.Transparent,
-                        contentColor = ExtendedTheme.colors.onTopBar,
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .width(84.dp * 2),
-                    ) {
-                        Tab(
-                            selected = pagerState.currentPage == 0,
-                            onClick = { coroutineScope.launch { pagerState.animateScrollToPage(0) } },
-                            text = { Text(text = stringResource(id = R.string.title_black_list)) },
-                        )
-                        Tab(
-                            selected = pagerState.currentPage == 1,
-                            onClick = { coroutineScope.launch { pagerState.animateScrollToPage(1) } },
-                            text = { Text(text = stringResource(id = R.string.title_white_list)) },
-                        )
-                    }
+                    FlowSegmentedPill(
+                        first = FlowSegment(stringResource(R.string.title_black_list)),
+                        second = FlowSegment(stringResource(R.string.title_white_list)),
+                        selectedIndex = pagerState.currentPage,
+                        onSelect = { index -> coroutineScope.launch { pagerMotion.select(pagerState, index) } },
+                        modifier = Modifier.align(Alignment.CenterHorizontally).width(192.dp),
+                        verticalInset = 5.dp,
+                        pagerPosition = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+                    )
                 }
             )
         },
         bottomBar = {
-            Column {
-                BottomNavigationDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable {
-                                addBlockCategory = Block.CATEGORY_BLACK_LIST
-                                dialogState.show()
-                            }
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Block,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = stringResource(id = R.string.title_add_black),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable {
-                                addBlockCategory = Block.CATEGORY_WHITE_LIST
-                                dialogState.show()
-                            }
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = stringResource(id = R.string.title_add_white),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+            BlockActions { category ->
+                addBlockCategory = category
+                dialogState.show()
             }
         }
     ) { paddingValues ->
@@ -247,7 +190,8 @@ fun BlockListPage(
         }
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize(),
+            flingBehavior = com.huanchengfly.tieba.post.ui.theme.flow.platformPagerFling(pagerState),
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = pagerMotion.alpha },
             key = { it },
             contentPadding = paddingValues,
             verticalAlignment = Alignment.Top
@@ -277,7 +221,7 @@ fun BlockListPage(
                         LongClickMenu(menuContent = {
 
                             // 复制功能
-                            DropdownMenuItem(onClick = {
+                            PlatformMenuItem(onClick = {
                                 val keywordsList: List<String> = GsonUtil.getGson().fromJson(
                                     item.keywords ?: "[]",
                                     object : TypeToken<List<String>>() {}.type
@@ -291,14 +235,14 @@ fun BlockListPage(
                                 clipboardManager.setText(AnnotatedString(merged))
                                 Toast.makeText(context, R.string.toast_copy_success, Toast.LENGTH_SHORT).show()
                             }) {
-                                Text(text = stringResource(id = R.string.title_copy))
+                                MenuLabel(R.string.title_copy)
                             }
-                            DropdownMenuItem(onClick = {
+                            PlatformMenuItem(onClick = {
                                 viewModel.send(
                                     BlockListUiIntent.Delete(item.id)
                                 )
                             }) {
-                                Text(text = stringResource(id = R.string.title_delete))
+                                MenuLabel(R.string.title_delete)
                             }
                         }) {
                             BlockItem(item = item)
@@ -313,18 +257,22 @@ fun BlockListPage(
 @Composable
 private fun BlockItemPlaceholder() {
     Row(
-        modifier = Modifier.padding(16.dp),
+        modifier = if (LocalFlowDesign.current == FlowDesign.Glass) {
+            Modifier.fillMaxWidth().padding(horizontal = FlowSpacing.gutter, vertical = FlowSpacing.small)
+                .background(ExtendedTheme.colors.card, FlowGlassShapes.item)
+                .padding(FlowSpacing.postPadding)
+        } else Modifier.fillMaxWidth().heightIn(min = FlowSpacing.toolbar).padding(FlowSpacing.gutter),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = Icons.Outlined.Block,
             contentDescription = null,
-            modifier = Modifier.placeholder(visible = true, color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f))
+            modifier = Modifier.placeholder(visible = true, color = ExtendedTheme.colors.text.copy(alpha = 0.08f))
         )
         Spacer(modifier = Modifier.width(16.dp))
         Text(
             text = stringResource(id = R.string.title_block_settings),
-            modifier = Modifier.placeholder(visible = true, color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f))
+            modifier = Modifier.placeholder(visible = true, color = ExtendedTheme.colors.text.copy(alpha = 0.08f))
         )
     }
 }
@@ -339,18 +287,16 @@ private fun BlockItem(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = if (item.type == Block.TYPE_USER) Icons.Outlined.AccountCircle else ImageVector.vectorResource(
-                id = R.drawable.ic_comment_new
-            ),
+            imageVector = if (item.type == Block.TYPE_USER) Icons.Outlined.AccountCircle else Icons.Outlined.FilterAlt,
             contentDescription = if (item.type == Block.TYPE_USER) stringResource(
                 id = R.string.block_type_user
             ) else stringResource(
                 id = R.string.block_type_keywords
             ),
             tint = if (item.isRegex)
-                MaterialTheme.colors.secondary
+                ExtendedTheme.colors.primary
             else
-                MaterialTheme.colors.onSurface
+                ExtendedTheme.colors.text
         )
         Spacer(modifier = Modifier.width(16.dp))
         Column(
@@ -383,25 +329,62 @@ private fun BlockItem(
                         text = keywordsList.joinToString(" "),
                         style = MaterialTheme.typography.subtitle1,
                         color = if (item.isRegex)
-                            MaterialTheme.colors.secondary
+                            ExtendedTheme.colors.primary
                         else
-                            MaterialTheme.colors.onSurface,
+                            ExtendedTheme.colors.text,
                         maxLines = Int.MAX_VALUE, // 支持多行
                         overflow = TextOverflow.Visible
                     )
                     if (item.isRegex) {
                         Text(
                             text = "正则",
-                            color = MaterialTheme.colors.secondary,
+                            color = ExtendedTheme.colors.primary,
                             fontSize = 12.sp,
                             modifier = Modifier
                                 .background(
-                                    color = MaterialTheme.colors.secondary.copy(alpha = 0.13f),
+                                    color = ExtendedTheme.colors.primary.copy(alpha = 0.13f),
                                     shape = RoundedCornerShape(8.dp)
                                 )
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
+                }
+            }
+        }
+    }
+}
+@Composable
+private fun BlockActions(onAdd: (Int) -> Unit) {
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val bar = if (glass) {
+        Modifier.navigationBarsPadding().padding(horizontal = FlowSpacing.gutter, vertical = FlowSpacing.medium)
+            .background(ExtendedTheme.colors.card, FlowGlassShapes.panel)
+    } else {
+        Modifier.background(colors.surfaceContainer).navigationBarsPadding()
+    }
+    Row(bar.fillMaxWidth().padding(FlowSpacing.medium),
+        horizontalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+        listOf(Block.CATEGORY_BLACK_LIST, Block.CATEGORY_WHITE_LIST).forEach { category ->
+            val black = category == Block.CATEGORY_BLACK_LIST
+            val label = stringResource(if (black) R.string.title_add_black else R.string.title_add_white)
+            val symbol = if (black) Icons.Outlined.Block else Icons.Outlined.CheckCircle
+            if (glass) {
+                Column(Modifier.weight(1f).heightIn(min = FlowSpacing.touch)
+                    .clip(FlowGlassShapes.group).clickable(role = androidx.compose.ui.semantics.Role.Button) { onAdd(category) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center) {
+                    Icon(symbol, null, Modifier.size(22.dp), tint = colors.primary)
+                    Text(label, color = colors.primary, style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
+                }
+            } else {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = { onAdd(category) }, modifier = Modifier.weight(1f),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(FlowSpacing.medium),
+                ) {
+                    androidx.compose.material3.Icon(symbol, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(FlowSpacing.medium))
+                    androidx.compose.material3.Text(label)
                 }
             }
         }

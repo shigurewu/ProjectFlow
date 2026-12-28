@@ -14,3 +14,16 @@ fun ProvideNavigator(
 ) {
     CompositionLocalProvider(LocalNavigator provides navigator, content = content)
 }
+/** Scope card origins to the destination that actually owns their navigation transition. */
+@Composable
+internal fun ProvideThreadNavigator(
+    navigator: DestinationsNavigator,
+    visibility: androidx.compose.animation.AnimatedVisibilityScope,
+    content: @Composable () -> Unit
+) {
+    CompositionLocalProvider(
+        LocalNavigator provides navigator,
+        com.huanchengfly.tieba.post.ui.widgets.compose.LocalThreadVisibility provides visibility,
+        content = content
+    )
+}

@@ -1,6 +1,12 @@
 package com.huanchengfly.tieba.post.ui.page.hottopic.list
 
-import android.graphics.Typeface
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.material3.MaterialTheme as M3
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.kyant.shapes.RoundedRectangle as ContinuousRoundedRectangle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,8 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.ContentAlpha
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
@@ -27,31 +31,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.material.Scaffold
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.protos.topicList.NewTopicList
 import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.pageViewModel
-import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.theme.compose.OrangeA700
-import com.huanchengfly.tieba.post.ui.common.theme.compose.RedA700
-import com.huanchengfly.tieba.post.ui.common.theme.compose.Shapes
-import com.huanchengfly.tieba.post.ui.common.theme.compose.White
-import com.huanchengfly.tieba.post.ui.common.theme.compose.Yellow
-import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.destinations.TopicDetailPageDestination
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
-import com.huanchengfly.tieba.post.ui.widgets.compose.PullRefreshLogoIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowRefreshBox
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.NetworkImage
-import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.debounceClickable
 import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
@@ -59,100 +52,111 @@ import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 
 @Composable
-private fun TopicImage(
-    index: Int,
-    imageUri: String
-) {
-    val boxModifier = if (index < 3) {
-        Modifier
-            .fillMaxWidth()
-            .aspectRatio(2.39f)
-            .clip(Shapes.medium)
-    } else {
-        Modifier
-            .size(Sizes.Medium)
-            .aspectRatio(1f)
-            .clip(Shapes.small)
+internal fun TopicRank(index: Int) {
+    val c = M3.colorScheme
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val accent = index < 3
+    val fill = when {
+        glass -> Color.Transparent
+        index == 0 -> c.primary
+        accent -> c.primaryContainer
+        else -> c.surfaceContainerHigh
     }
-    Box(
-        modifier = boxModifier
-    ) {
-        NetworkImage(
-            imageUri = imageUri,
-            contentDescription = null,
-            modifier = Modifier
-                .fillMaxSize(),
-            contentScale = ContentScale.Crop
-        )
-        Text(
-            text = "${index + 1}",
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colors.background,
-            fontFamily = FontFamily(
-                Typeface.createFromAsset(
-                    LocalContext.current.assets,
-                    "bebas.ttf"
-                )
-            ),
-            modifier = Modifier
-                .background(
-                    when (index) {
-                        0 -> RedA700
-                        1 -> OrangeA700
-                        2 -> Yellow
-                        else -> MaterialTheme.colors.onBackground.copy(ContentAlpha.medium)
-                    }
-                )
-                .padding(4.dp)
-        )
+    val ink = when {
+        glass && accent -> c.primary
+        glass -> c.onSurfaceVariant
+        index == 0 -> c.onPrimary
+        accent -> c.onPrimaryContainer
+        else -> c.onSurfaceVariant
+    }
+    Box(Modifier.background(fill, FlowShapes.pill).sizeIn(minWidth = 26.dp, minHeight = 26.dp),
+        contentAlignment = Alignment.Center) {
+        Text((index + 1).toString(), color = ink, fontWeight = FontWeight.Bold,
+            style = if (glass) M3.typography.titleMedium else M3.typography.labelMedium)
     }
 }
 
 @Composable
-private fun TopicBody(
-    index: Int,
-    item: NewTopicList
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = item.topic_name, style = MaterialTheme.typography.subtitle1)
-            when (item.topic_tag) {
-                2 -> Text(
-                    text = stringResource(id = R.string.topic_tag_hot),
-                    fontSize = 10.sp,
-                    color = White,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(RedA700)
-                        .padding(vertical = 2.dp, horizontal = 4.dp)
-                )
+internal fun TopicTag(tag: Int) {
+    val label = when (tag) {
+        2 -> R.string.topic_tag_hot
+        1 -> R.string.topic_tag_new
+        else -> return
+    }
+    val c = M3.colorScheme
+    val hot = tag == 2
+    if (LocalFlowDesign.current == FlowDesign.Glass) {
+        Text(stringResource(label), color = if (hot) c.error else c.primary,
+            style = M3.typography.labelSmall, fontWeight = FontWeight.Bold)
+    } else {
+        Text(stringResource(label), color = if (hot) c.onErrorContainer else c.onTertiaryContainer,
+            style = M3.typography.labelSmall, modifier = Modifier
+                .background(if (hot) c.errorContainer else c.tertiaryContainer, FlowShapes.pill)
+                .padding(horizontal = 6.dp, vertical = 1.dp))
+    }
+}
 
-                1 -> Text(
-                    text = stringResource(id = R.string.topic_tag_new),
-                    fontSize = 10.sp,
-                    color = White,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(OrangeA700)
-                        .padding(vertical = 2.dp, horizontal = 4.dp)
-                )
-            }
+@Composable
+private fun TopicBody(index: Int, item: NewTopicList, modifier: Modifier) {
+    val c = M3.colorScheme
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
+        Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
+            TopicRank(index)
+            Text(item.topic_name, Modifier.weight(1f, fill = false), color = c.onSurface,
+                style = if (index < 3) M3.typography.titleMedium else M3.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold)
+            TopicTag(item.topic_tag)
         }
-        Text(
-            text = item.topic_desc,
-            maxLines = if (index < 3) 3 else 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.body2
-        )
-        Text(
-            text = stringResource(id = R.string.hot_num, item.discuss_num.getShortNumString()),
-            style = MaterialTheme.typography.caption,
-            color = ExtendedTheme.colors.textSecondary
-        )
+        if (item.topic_desc.isNotBlank()) {
+            Text(item.topic_desc, maxLines = if (index < 3) 3 else 1,
+                overflow = TextOverflow.Ellipsis, style = M3.typography.bodyMedium, color = c.onSurfaceVariant)
+        }
+        Text(stringResource(R.string.hot_num, item.discuss_num.getShortNumString()),
+            style = M3.typography.labelMedium, color = c.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun TopicArtwork(item: NewTopicList, modifier: Modifier) {
+    NetworkImage(imageUri = item.topic_image, contentDescription = null,
+        modifier = modifier.background(M3.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop)
+}
+
+@Composable
+private fun PixelTopic(index: Int, item: NewTopicList, open: () -> Unit) {
+    val shell = Modifier.fillMaxWidth().clip(FlowShapes.item)
+        .background(M3.colorScheme.surfaceContainer).debounceClickable(onClick = open)
+    if (index < 3) {
+        Column(shell) {
+            TopicArtwork(item, Modifier.fillMaxWidth().aspectRatio(2.39f))
+            TopicBody(index, item, Modifier.padding(FlowSpacing.postPadding))
+        }
+    } else {
+        Row(shell.padding(FlowSpacing.postPadding), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FlowSpacing.medium)) {
+            TopicArtwork(item, Modifier.size(64.dp).clip(FlowShapes.control))
+            TopicBody(index, item, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun GlassTopic(index: Int, item: NewTopicList, open: () -> Unit) {
+    val shell = Modifier.fillMaxWidth().clip(ContinuousRoundedRectangle(20.dp))
+        .background(M3.colorScheme.surfaceContainer).debounceClickable(onClick = open)
+    if (index == 0) {
+        Column(shell) {
+            TopicArtwork(item, Modifier.fillMaxWidth().aspectRatio(2f))
+            TopicBody(index, item, Modifier.padding(FlowSpacing.gutter))
+        }
+    } else {
+        Row(shell.padding(FlowSpacing.postPadding), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FlowSpacing.postPadding)) {
+            TopicBody(index, item, Modifier.weight(1f))
+            TopicArtwork(item, Modifier.size(if (index < 3) 88.dp else 68.dp)
+                .clip(ContinuousRoundedRectangle(14.dp)))
+        }
     }
 }
 
@@ -173,6 +177,7 @@ fun HotTopicListPage(
         prop1 = HotTopicListUiState::topicList,
         initial = emptyList()
     )
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
     Scaffold(
         backgroundColor = Color.Transparent,
         topBar = {
@@ -193,54 +198,27 @@ fun HotTopicListPage(
             refreshing = isRefreshing,
             onRefresh = { viewModel.send(HotTopicListUiIntent.Load) }
         )
-        Box(
+        FlowRefreshBox(pullRefreshState, isRefreshing,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(contentPaddings)
                 .pullRefresh(pullRefreshState)
         ) {
             MyLazyColumn(
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (glass) FlowSpacing.medium else FlowSpacing.postPadding),
                 contentPadding = PaddingValues(16.dp)
             ) {
                 itemsIndexed(
                     items = topicList,
                     key = { _, item -> item.topic_id },
                 ) { index, item ->
-                    if (index < 3) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth()
-                                .debounceClickable(onClick =  {
-                                    navigator.navigate(TopicDetailPageDestination(item.topic_id, item.topic_name))
-                                }),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            TopicImage(index = index, imageUri = item.topic_image)
-                            TopicBody(index = index, item = item)
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .debounceClickable(onClick =  {
-                                    navigator.navigate(TopicDetailPageDestination(item.topic_id, item.topic_name))
-                                }),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            TopicImage(index = index, imageUri = item.topic_image)
-                            TopicBody(index = index, item = item)
-                        }
+                    val open: () -> Unit = {
+                        navigator.navigate(TopicDetailPageDestination(item.topic_id, item.topic_name))
                     }
+                    if (glass) GlassTopic(index, item, open) else PixelTopic(index, item, open)
                 }
             }
 
-            PullRefreshLogoIndicator(
-                refreshing = isRefreshing,
-                state = pullRefreshState,
-                modifier = Modifier.align(Alignment.TopCenter),
-                backgroundColor = ExtendedTheme.colors.pullRefreshIndicator,
-                contentColor = ExtendedTheme.colors.onPrimary,
-            )
         }
     }
 }

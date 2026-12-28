@@ -1,4 +1,4 @@
-﻿package com.huanchengfly.tieba.post.ui.widgets.compose
+package com.huanchengfly.tieba.post.ui.widgets.compose
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -65,6 +65,7 @@ fun UserHeader(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     desc: @Composable (() -> Unit)? = null,
+    avatarSpacing: androidx.compose.ui.unit.Dp = 10.dp,
     content: @Composable (RowScope.() -> Unit)? = null,
 ) {
     val clickableModifier = if (onClick != null) {
@@ -84,7 +85,7 @@ fun UserHeader(
         ) {
             avatar()
         }
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(avatarSpacing))
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp)

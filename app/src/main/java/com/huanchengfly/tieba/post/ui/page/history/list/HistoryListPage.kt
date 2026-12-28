@@ -1,20 +1,32 @@
 package com.huanchengfly.tieba.post.ui.page.history.list
 
+import com.huanchengfly.tieba.post.ui.widgets.compose.MenuLabel
+
+import com.huanchengfly.tieba.post.ui.widgets.compose.GlassLibraryRow
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 import com.huanchengfly.tieba.post.ui.widgets.compose.fluxListCard
 
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.localDataOwner
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import com.huanchengfly.tieba.post.ui.widgets.compose.GroupedListHeading
+import com.huanchengfly.tieba.post.ui.widgets.compose.EmptyState
+import com.huanchengfly.tieba.post.ui.widgets.compose.EmptyIllustration
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.DropdownMenuItem
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,14 +49,11 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.thread.ThreadPageFrom
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
-import com.huanchengfly.tieba.post.ui.widgets.compose.Chip
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
 import com.huanchengfly.tieba.post.ui.widgets.compose.LoadMoreLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.LocalSnackbarHostState
 import com.huanchengfly.tieba.post.ui.widgets.compose.LongClickMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
-import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
-import com.huanchengfly.tieba.post.ui.widgets.compose.UserHeader
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
 import com.huanchengfly.tieba.post.utils.HistoryUtil
@@ -116,76 +125,27 @@ fun HistoryListPage(
             ) {
                 if (!hasMore && todayHistoryData.isEmpty() && beforeHistoryData.isEmpty()) {
                     item("history_empty") {
-                        Text(
-                            text = stringResource(R.string.tip_no_history),
-                            color = ExtendedTheme.colors.textSecondary,
-                            modifier = Modifier.padding(24.dp),
+                        EmptyState(
+                            title = stringResource(R.string.tip_no_history),
+                            modifier = Modifier.fillParentMaxSize(),
+                            illustration = EmptyIllustration.Box,
+                            scrollable = false,
                         )
                     }
                 }
-                if (todayHistoryData.isNotEmpty()) {
-                    stickyHeader(key = "TodayHistoryHeader") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(ExtendedTheme.colors.background)
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Chip(
-                                text = stringResource(id = R.string.title_history_today),
-                                invertColor = true
-                            )
-                        }
+                listOf(
+                    R.string.title_history_today to todayHistoryData,
+                    R.string.title_history_before to beforeHistoryData,
+                ).forEach { (label, entries) ->
+                    if (entries.isEmpty()) return@forEach
+                    stickyHeader(key = "history-section-$label") {
+                        GroupedListHeading(stringResource(label))
                     }
-                    items(
-                        items = todayHistoryData,
-                        key = { it.id }
-                    ) { info ->
+                    itemsIndexed(entries, key = { _, history -> history.id }) { index, info ->
                         HistoryItem(
                             info,
-                            onDelete = {
-                                viewModel.send(HistoryListUiIntent.Delete(it.id))
-                            },
-                            onClick = {
-                                when (it.type) {
-                                    HistoryUtil.TYPE_FORUM -> {
-                                        navigator.navigate(ForumPageDestination(it.data))
-                                    }
-
-                                    HistoryUtil.TYPE_THREAD -> {
-                                        val extra =
-                                            if (it.extras != null) it.extras.fromJson<ThreadHistoryInfoBean>() else null
-                                        navigator.navigate(
-                                            ThreadPageDestination(
-                                                it.data.toLong(),
-                                                postId = extra?.pid?.toLongOrNull() ?: 0L,
-                                                seeLz = extra?.isSeeLz ?: false,
-                                                from = ThreadPageFrom.FROM_HISTORY
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-                        )
-                    }
-                }
-                if (beforeHistoryData.isNotEmpty()) {
-                    stickyHeader(key = "BeforeHistoryHeader") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(ExtendedTheme.colors.background)
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Chip(text = stringResource(id = R.string.title_history_before))
-                        }
-                    }
-                    items(
-                        items = beforeHistoryData,
-                        key = { it.id }
-                    ) { info ->
-                        HistoryItem(
-                            info,
+                            first = index == 0,
+                            last = index == entries.lastIndex,
                             onDelete = {
                                 viewModel.send(HistoryListUiIntent.Delete(it.id))
                             },
@@ -217,62 +177,60 @@ fun HistoryListPage(
     }
 }
 
+
 @Composable
 private fun HistoryItem(
     info: History,
+    first: Boolean,
+    last: Boolean,
     modifier: Modifier = Modifier,
     onClick: (History) -> Unit = {},
     onDelete: (History) -> Unit = {},
 ) {
     val menuState = rememberMenuState()
     LongClickMenu(
-        modifier = Modifier.fluxListCard(),
+        modifier = Modifier.fluxListCard(first, last),
+        shape = androidx.compose.ui.graphics.RectangleShape,
         menuContent = {
-            DropdownMenuItem(onClick = {
+            PlatformMenuItem(onClick = {
                 onDelete(info)
                 menuState.expanded = false
             }) {
-                Text(text = stringResource(id = R.string.title_delete))
+                MenuLabel(R.string.title_delete)
             }
         },
         menuState = menuState,
         onClick = { onClick(info) }
     ) {
-        Column(
-            modifier = modifier
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        if (LocalFlowDesign.current == FlowDesign.Glass) {
+            GlassLibraryRow(
+                last = last,
+                modifier = modifier,
+                avatar = { Avatar(data = info.avatar, size = 42.dp, contentDescription = null) },
+                title = info.title,
+                details = {
+                    val time = DateTimeUtils.getRelativeTimeString(LocalContext.current, info.timestamp)
+                    val author = info.username?.takeIf { info.type == HistoryUtil.TYPE_THREAD && it.isNotBlank() }
+                    Text(listOfNotNull(author, time).joinToString(" · "), fontSize = 13.sp,
+                        color = ExtendedTheme.colors.textSecondary)
+                }
+            )
+            return@LongClickMenu
+        }
+        val colors = androidx.compose.material3.MaterialTheme.colorScheme
+        val time = DateTimeUtils.getRelativeTimeString(LocalContext.current, info.timestamp)
+        val author = info.username?.takeIf { info.type == HistoryUtil.TYPE_THREAD && it.isNotBlank() }
+        Row(
+            modifier.fillMaxWidth().padding(FlowSpacing.postPadding),
+            horizontalArrangement = Arrangement.spacedBy(FlowSpacing.postPadding),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            UserHeader(
-                avatar = {
-                    Avatar(
-                        data = info.avatar,
-                        size = Sizes.Small,
-                        contentDescription = null
-                    )
-                },
-                name = {
-                    Text(
-                        text = (if (info.type == HistoryUtil.TYPE_THREAD) info.username else info.title)
-                            ?: ""
-                    )
-                },
-            ) {
-                Text(
-                    text = DateTimeUtils.getRelativeTimeString(
-                        LocalContext.current,
-                        info.timestamp
-                    ),
-                    fontSize = 15.sp,
-                    color = ExtendedTheme.colors.text,
-                )
-            }
-            if (info.type == HistoryUtil.TYPE_THREAD) {
-                Text(
-                    text = info.title,
-                    fontSize = 15.sp,
-                    color = ExtendedTheme.colors.text,
-                )
+            Avatar(data = info.avatar, size = FlowSpacing.control, contentDescription = null)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
+                Text(info.title, color = colors.onSurface, fontSize = 16.sp,
+                    lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+                Text(listOfNotNull(author, time).joinToString(" \u00b7 "),
+                    color = colors.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp)
             }
         }
     }

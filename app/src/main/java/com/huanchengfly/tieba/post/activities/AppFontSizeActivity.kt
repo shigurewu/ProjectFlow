@@ -59,7 +59,7 @@ class AppFontSizeActivity : BaseActivity<ActivityAppFontSizeBinding>() {
         }
         binding?.appbar?.collapsingToolbar?.toolbar?.title = title
 
-        oldFontSize = appPreferences.fontScale
+        oldFontSize = com.huanchengfly.tieba.post.safeTextScale(appPreferences.fontScale)
 
         // 对话气泡 RecyclerView
         binding?.appFontSizeBubbles.apply {
@@ -68,7 +68,7 @@ class AppFontSizeActivity : BaseActivity<ActivityAppFontSizeBinding>() {
         }
 
         // SeekBar 初始进度
-        val progress = ((appPreferences.fontScale * 1000L - FONT_SCALE_MIN * 1000L).toInt()) /
+        val progress = ((com.huanchengfly.tieba.post.safeTextScale(appPreferences.fontScale) * 1000L - FONT_SCALE_MIN * 1000L).toInt()) /
                 ((FONT_SCALE_STEP * 1000L).toInt())
         binding?.appFontSizeSeekbar?.progress = progress
         updateSizeText(progress)

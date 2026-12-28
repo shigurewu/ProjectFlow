@@ -71,7 +71,6 @@ class PhotoViewViewModel :
                     val hasPrev = items.first().overallIndex > 1
                     PhotoViewPartialChange.LoadPrev.Success(
                         hasPrev = hasPrev,
-                        currentPicId = picId,
                         items = items
                     )
                 }
@@ -113,7 +112,7 @@ class PhotoViewViewModel :
                             PhotoViewItem(
                                 picId = item.picId,
                                 originUrl = item.originUrl,
-                                url = if (item.showOriginBtn) item.url else null,
+                                url = item.url,
                                 overallIndex = index + 1,
                                 postId = item.postId,
                                 width = item.width,
@@ -151,7 +150,7 @@ class PhotoViewViewModel :
                                 PhotoViewItem(
                                     picId = item.picId,
                                     originUrl = item.originUrl,
-                                    url = if (item.showOriginBtn) item.url else null,
+                                    url = item.url,
                                     overallIndex = firstItemIndex - (data.data.picIndex - 1 - index),
                                     postId = item.postId,
                                     width = item.width,
@@ -218,8 +217,9 @@ sealed interface PhotoViewPartialChange : PartialChange<PhotoViewUiState> {
                             PhotoViewItem(
                                 picId = item.picId,
                                 originUrl = item.originUrl,
-                                url = if (item.showOriginBtn) item.url else null,
+                                url = item.url,
                                 overallIndex = index + 1,
+                                postId = item.postId,
                                 width = item.width,
                                 height = item.height,
                             )
@@ -228,6 +228,7 @@ sealed interface PhotoViewPartialChange : PartialChange<PhotoViewUiState> {
                         hasPrev = false,
                         totalAmount = data.picItems.size,
                         initialIndex = data.index,
+                        loadPicPageData = data.data,
                         isLoading = false,
                     )
                 }
@@ -255,8 +256,8 @@ sealed interface PhotoViewPartialChange : PartialChange<PhotoViewUiState> {
 
                 is Success -> {
                     val items =
-                        (items.filterNot { item -> oldState.data.any { item.picId == it.picId } } + oldState.data).toImmutableList()
-                    val newIndex = items.indexOfFirst { it.picId == currentPicId }
+                        (items.newSlots(oldState.data) + oldState.data).toImmutableList()
+                    val newIndex = oldState.initialIndex + (items.size - oldState.data.size)
                     oldState.copy(
                         data = items,
                         hasPrev = hasPrev,
@@ -272,7 +273,6 @@ sealed interface PhotoViewPartialChange : PartialChange<PhotoViewUiState> {
 
         data class Success(
             val items: List<PhotoViewItem>,
-            val currentPicId: String,
             val hasPrev: Boolean,
         ) : LoadPrev()
 
@@ -287,7 +287,7 @@ sealed interface PhotoViewPartialChange : PartialChange<PhotoViewUiState> {
                 Start -> oldState.copy(isLoading = true)
 
                 is Success -> oldState.copy(
-                    data = (oldState.data + items.filterNot { item -> oldState.data.any { item.picId == it.picId } }).toImmutableList(),
+                    data = (oldState.data + items.newSlots(oldState.data)).toImmutableList(),
                     hasNext = hasNext,
                     isLoading = false
                 )
@@ -329,3 +329,14 @@ data class PhotoViewItem(
     val width: Int = 0,
     val height: Int = 0,
 )
+internal fun PhotoViewItem.identity(): String = when {
+    picId.isNotBlank() -> "id:$picId"
+    originUrl.isNotBlank() -> "origin:$originUrl"
+    !url.isNullOrBlank() -> "preview:$url"
+    else -> "slot:$overallIndex"
+}
+
+private fun List<PhotoViewItem>.newSlots(existing: List<PhotoViewItem>): List<PhotoViewItem> {
+    val seen = existing.mapTo(mutableSetOf()) { it.overallIndex }
+    return filter { seen.add(it.overallIndex) }
+}

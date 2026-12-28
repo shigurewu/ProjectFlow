@@ -18,7 +18,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.preference.PreferenceDataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import java.io.IOException
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -27,12 +29,37 @@ object DataStoreConst {
     const val DATA_STORE_NAME = "app_preferences"
 }
 
+internal object FlowAppearanceMigration : DataMigration<Preferences> {
+    private val style = stringPreferencesKey("theme_scheme_variant")
+    private val oldToolbar = booleanPreferencesKey("toolbarPrimaryColor")
+    private val toolbar = booleanPreferencesKey("custom_toolbar_primary_color")
+
+    private fun canonical(value: Any?) =
+        com.huanchengfly.tieba.post.ui.common.theme.compose.flowPaletteStyle(value as? String ?: "").name
+
+    override suspend fun shouldMigrate(currentData: Preferences): Boolean {
+        val values = currentData.asMap()
+        return (style in values && values[style] != canonical(values[style])) ||
+            (toolbar !in values && values[oldToolbar] is Boolean)
+    }
+
+    override suspend fun migrate(currentData: Preferences): Preferences {
+        val values = currentData.asMap()
+        return currentData.toMutablePreferences().apply {
+            if (style in values) this[style] = canonical(values[style])
+            if (toolbar !in values) (values[oldToolbar] as? Boolean)?.let { this[toolbar] = it }
+        }.toPreferences()
+    }
+
+    override suspend fun cleanUp() {}
+}
 private val dataStoreInstance by lazy(mode = LazyThreadSafetyMode.SYNCHRONIZED) {
     preferencesDataStore(
         name = DataStoreConst.DATA_STORE_NAME,
         produceMigrations = { context ->
             listOf(
                 SharedPreferencesMigration(context, "settings"),
+                FlowAppearanceMigration,
                 object : DataMigration<Preferences> {
                     override suspend fun cleanUp() {}
 
@@ -59,20 +86,28 @@ fun <T> rememberPreferenceAsMutableState(
     defaultValue: T
 ): MutableState<T> {
     val dataStore = LocalContext.current.dataStore
-    val state = remember { mutableStateOf(defaultValue) }
-    val loaded = remember { mutableStateOf(false) }
+    val state = remember(dataStore, key) { mutableStateOf(defaultValue) }
+    val loaded = remember(dataStore, key) { mutableStateOf(false) }
+    val persisted = remember(dataStore, key) { mutableStateOf(defaultValue) }
 
     // 一次性读取初值，读盘完成后才放行写回，避免把默认值抢先落盘
-    LaunchedEffect(Unit) {
-        state.value = dataStore.data.first()[key] ?: defaultValue
+    LaunchedEffect(dataStore, key) {
+        state.value = dataStore.readablePreferences().first().valueOrDefault(key, defaultValue)
+        persisted.value = state.value
         loaded.value = true
     }
 
     // 变更即写盘；不持续收集 data 回灌——快速连续写入时收集器会把中间值灌回 state，
     // 造成开关状态回跳/颜色残留（issue #20）
-    LaunchedEffect(state.value) {
-        if (loaded.value) {
-            dataStore.edit { it[key] = state.value }
+    LaunchedEffect(dataStore, key, state.value) {
+        if (loaded.value && persisted.value != state.value) {
+            val value = state.value
+            try {
+                dataStore.edit { it[key] = value }
+                persisted.value = value
+            } catch (error: IOException) {
+                android.util.Log.w("AppPreferences", "Could not save preference ${key.name}", error)
+            }
         }
     }
 
@@ -85,11 +120,11 @@ fun <T> rememberPreferenceAsState(
     defaultValue: T
 ): State<T> {
     val dataStore = LocalContext.current.dataStore
-    val state = remember { mutableStateOf(defaultValue) }
+    val state = remember(dataStore, key) { mutableStateOf(defaultValue) }
 
     // 纯读取：一次性读盘，不写回也不持续收集
-    LaunchedEffect(Unit) {
-        state.value = dataStore.data.first()[key] ?: defaultValue
+    LaunchedEffect(dataStore, key) {
+        state.value = dataStore.readablePreferences().first().valueOrDefault(key, defaultValue)
     }
 
     return state
@@ -101,7 +136,21 @@ fun <T> DataStore<Preferences>.collectPreferenceAsState(
     key: Preferences.Key<T>,
     defaultValue: T
 ): State<T> {
-    return data.map { it[key] ?: defaultValue }.collectAsState(initial = defaultValue)
+    val values = remember(this, key, defaultValue) {
+        readablePreferences().map { it.valueOrDefault(key, defaultValue) }
+    }
+    return values.collectAsState(initial = defaultValue)
+}
+
+internal fun DataStore<Preferences>.readablePreferences() = data.catch { error ->
+    if (error is IOException) emit(emptyPreferences()) else throw error
+}
+
+internal fun <T> Preferences.valueOrDefault(key: Preferences.Key<T>, defaultValue: T): T {
+    val value = asMap()[key] ?: return defaultValue
+    if (defaultValue != null && !(defaultValue as Any).javaClass.isInstance(value)) return defaultValue
+    @Suppress("UNCHECKED_CAST")
+    return value as T
 }
 
 fun DataStore<Preferences>.putString(key: String, value: String? = null) {
@@ -205,8 +254,8 @@ fun DataStore<Preferences>.getFloat(key: String, defaultValue: Float): Float {
     var resultValue = defaultValue
 
     runBlocking {
-        data.first {
-            resultValue = it[floatPreferencesKey(key)] ?: resultValue
+        readablePreferences().first {
+            resultValue = it.valueOrDefault(floatPreferencesKey(key), defaultValue)
             true
         }
     }

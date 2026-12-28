@@ -1,5 +1,8 @@
 <resources>
-    <string name="app_name">Flux</string>
+    <string name="app_name">Project Flow</string>
+    <string name="flow_discover">发现</string>
+    <string name="flow_spaces">社区</string>
+    <string name="flow_inbox">消息</string>
     <string name="title_notifications">消息</string>
     <string name="title_explore">动态</string>
     <string name="title_user">我</string>
@@ -37,6 +40,8 @@
     <string name="title_check_update">检查更新</string>
     <string name="title_open_source_license">开源许可</string>
     <string name="title_project_source">项目源码</string>
+    <string name="confirm_all_logs">清除所有级别的日志，包括当前筛选未显示的条目？</string>
+    <string name="log_clear_failure">日志清除失败</string>
     <string name="title_app_logs">应用日志</string>
     <string name="toast_copied">已复制到剪贴板</string>
     <string name="button_copy">复制</string>
@@ -84,7 +89,8 @@
     <string name="title_main">首页</string>
     <string name="title_jump_page">跳页</string>
     <string name="tip_jump_page">当前 %1$d/%2$d 页</string>
-    <string name="title_default">Flux</string>
+    <string name="title_default">@string/app_name</string>
+    <string name="title_account_login">登录百度账号</string>
     <string name="title_my_collect">我的收藏</string>
     <string name="title_at_me">提到我的</string>
     <string name="text_message_list_item_reply_my_thread">回复我的主题：%1$s</string>
@@ -158,7 +164,7 @@
     <string name="summary_auto_sign">开启后，将每天定时运行一键签到</string>
     <string name="summary_auto_sign_on">自动签到已开启</string>
     <string name="summary_auto_sign_time">当前设置为 %1$s</string>
-    <string name="tip_auto_sign">请允许 Flux 的自启动并忽略“电池优化”，否则可能无法正常唤醒签到。\n若使用的是 MIUI 等国产定制 UI，你还需要在系统设置中进行相应修改。</string>
+    <string name="tip_auto_sign">请允许 Project Flow 的自启动并忽略“电池优化”，否则可能无法正常唤醒签到。\n若使用的是 MIUI 等国产定制 UI，你还需要在系统设置中进行相应修改。</string>
     <string name="title_forum">%1$s吧</string>
     <string name="title_topic">#%1$s#</string>
     <string name="topic_index">贴吧话题榜 No.%1$d</string>
@@ -207,7 +213,7 @@
     <string name="tip_use_custom_tab">开启后非贴吧链接将使用 Custom Tabs 打开（需安装 Chrome）</string>
     <string name="title_open_by_default">默认打开</string>
     <string name="tip_open_by_default">允许在此应用中打开贴吧网页链接</string>
-    <string name="title_settings_read_habit">使用习惯</string>
+    <string name="title_settings_read_habit">阅读偏好</string>
     <string name="settings_collect_thread_see_lz">收藏贴自动开启只看楼主</string>
     <string name="tip_collect_thread_see_lz">开启后，从收藏进入的贴子将自动切换至只看楼主</string>
     <string name="tip_collect_thread_see_lz_on">从收藏进入的贴子将自动切换至只看楼主</string>
@@ -235,6 +241,7 @@
     <string name="toast_photo_saved">图片保存在 %1$s</string>
     <string name="toast_save_all_result">已保存 %1$d/%2$d 张原图至相册</string>
     <string name="title_view_floor">查看楼层</string>
+    <string name="title_save_thread_loaded_pics">批量保存已加载的帖子图片</string>
     <string name="title_save_all_pics">保存全部原图</string>
     <string name="title_settings_default_sort_type">吧默认排序方式</string>
     <string name="toast_load_failed">加载失败</string>
@@ -268,6 +275,7 @@
     <string name="toast_like_failed">关注失败 %s</string>
     <string name="hint_reply">回复 %1$s</string>
     <string name="tip_thread_store_update">更新到 %1$s 楼</string>
+    <string name="title_switch_grid">切换至网格</string>
     <string name="title_switch_list_single">切换至单列</string>
     <string name="text_load_failed">加载失败</string>
     <string name="title_search_forum">搜吧</string>
@@ -386,7 +394,7 @@
     <string name="common_permission_ignore_battery_optimize">忽略电池优化</string>
     <string name="common_permission_picture_in_picture">画中画</string>
     <string name="common_permission_vpn">\tVPN\t</string>
-    <string name="title_request_permission_tip_dialog">Flux 正在请求“%1$s”权限</string>
+    <string name="title_request_permission_tip_dialog">Project Flow 正在请求“%1$s”权限</string>
     <string name="message_request_permission_tip_dialog">授权后，将%1$s</string>
     <string name="usage_webview_location_permission">用于向当前访问的网页提供你的位置信息，以便该网页向你提供相关服务。</string>
     <string name="relative_date_today">今天 %1$s</string>
@@ -421,7 +429,7 @@
     <string name="summary_now_account">已登录账号 %s</string>
     <string name="summary_not_logged_in">未登录，点击登录</string>
     <string name="summary_block_settings">眼不见心不烦</string>
-    <string name="summary_settings_custom">个性你的 UI 界面</string>
+    <string name="summary_settings_custom">主题模式、配色风格与应用图标</string>
     <string name="summary_settings_habit">万般功能不如自己顺手</string>
     <string name="summary_settings_oksign">一键签到功能设定</string>
     <string name="tip_start">提示：</string>
@@ -434,7 +442,11 @@
     <string name="title_personalized">推荐</string>
     <string name="block_type_keywords">关键词</string>
     <string name="block_type_user">用户</string>
-    <string name="tip_add_block">可用空格分隔多个关键词，含有全部关键词的内容将会被屏蔽</string>
+    <string name="tip_add_block">用空格分隔关键词。命中任一关键词即屏蔽，白名单优先。</string>
+    <string name="tip_allow_keyword">用空格分隔关键词。命中任一关键词即放行，白名单优先。</string>
+    <string name="tip_allow_pattern">输入一条有效的正则表达式，空格会保留。匹配的内容优先放行。</string>
+    <string name="tip_block_pattern">输入一条有效的正则表达式，空格会保留。匹配的内容会被屏蔽，白名单优先。</string>
+    <string name="title_save_current_pic">保存当前图片</string>
     <string name="desc_download_pic">下载图片</string>
     <string name="hot_topic_rank">话题榜</string>
     <string name="title_topic_rank_expand">展开</string>
@@ -476,10 +488,10 @@
     <string name="title_feed_card_show_forum_name">卡片显示吧名</string>
     <string name="tip_feed_card_show_forum_name_summary">信息流卡片头部显示所在吧（原版贴吧风格），关闭时显示作者</string>
     <string name="title_auto_hide_bottom_bar">滚动时自动隐藏底栏</string>
-    <string name="tip_auto_hide_bottom_bar_summary">上滑收起悬浮底栏，下滑唤出（仅悬浮底栏模式生效）</string>
+    <string name="tip_auto_hide_bottom_bar_summary">上滑收起、下滑唤出，贴底和悬浮模式均可用</string>
     <string name="title_clear_cache_on_exit">退出时清理缓存</string>
     <string name="tip_clear_cache_on_exit_summary">退出应用时自动清理图片缓存，避免缓存无限膨胀</string>
-    <string name="text_stat_threads">贴子</string>
+    <string name="text_stat_threads">帖子</string>
     <string name="snackbar_agree_fail">点赞失败(%1$d)：%2$s</string>
     <string name="button_signed_in">已签%d天</string>
     <string name="btn_search_in_forum">吧内搜索</string>
@@ -752,7 +764,7 @@
     <string name="title_about_tiebalite">TiebaLite</string>
     <string name="summary_about_tiebalite">FluxTie 的上游 · huanchengfly/tieba-post</string>
     <string name="tip_about_thanks">本项目绝大多数功能与实现都来自上游，功劳归原作者。这里只做了少量个人自用的小改动。</string>
-    <string name="summary_check_update_self">检查本项目（shigurewu/Flux）的最新版本</string>
+    <string name="summary_check_update_self">检查本项目（shigurewu/ProjectFlow）的最新版本</string>
     <string name="tip_open_settings_failed">无法打开系统设置，请手动允许「安装未知应用」后重试</string>
     <string name="msg_action_reply_you">回复了你</string>
     <string name="msg_action_mention_you">提到了你</string>
@@ -786,5 +798,47 @@
     <string name="thread_resume_retry">重试续看</string>
     <string name="thread_resume_from_start">从头看</string>
     <string name="thread_resume_progress">正在恢复阅读位置，已加载 %1$d 页</string>
+    <string name="flow_expand_reply">展开全文</string>
+    <string name="flow_collapse_reply">收起全文</string>
+    <string name="flow_brand_tagline" translatable="false">Conversations in Motion</string>
+    <string name="flow_font_label">字体</string>
+    <string name="flow_navigation_compact_hint">当前窗口使用侧栏。下方底栏样式和滚动收起设置在窄窗口生效。</string>
+    <string name="flow_navigation_label">底部导航栏</string>
+    <string name="flow_motion_label">选项卡动画</string>
+    <string name="flow_glass_fallback">当前设备使用半透明背景和描边，实时折射需要 Android 13 及以上和硬件加速。</string>
+    <string name="flow_glass_label">底栏玻璃效果</string>
+    <string name="flow_nav_floating">悬浮胶囊</string>
+    <string name="flow_nav_attached">贴底导航</string>
+    <string name="flow_nav_glass_summary">让悬浮底栏透出背后的内容，边缘随滑动折射</string>
+    <string name="flow_nav_glass_requires_floating">切换到悬浮胶囊后可调</string>
+    <string name="flow_nav_glass_strength">玻璃强度 · %1$d%%</string>
+    <string name="flow_view_full_image">查看全图</string>
+    <string name="flow_select_post_forum">选择发帖的吧</string>
+    <string name="flow_text_scale_save_error">无法保存文字大小</string>
+    <string name="seed_frosted">Frosted 蓝</string>
+    <string name="flow_design_label">设计风格</string>
+    <string name="video_pause">暂停</string>
+    <string name="video_replay">重播</string>
+    <string name="video_exit_full">退出全屏</string>
+    <string name="poll_submit">投票</string>
+    <string name="poll_single">单选</string>
+    <string name="poll_multi">多选</string>
+    <string name="poll_votes">%1$d票 (%2$d%%)</string>
+    <string name="poll_people">共有 %1$d 人参与</string>
+    <string name="poll_selected">已选</string>
+    <string name="poll_closed">投票已截止</string>
+    <string name="poll_voted">已参与投票</string>
+    <string name="flow_no_matching_forum">没有匹配的贴吧</string>
+    <string name="flow_clear_forum_query">清空搜索</string>
+    <string name="flow_show_keyboard">返回键盘</string>
+    <string name="flow_unknown_sender">贴吧用户</string>
+    <string name="flow_interface_glass">界面玻璃效果</string>
+    <string name="flow_interface_glass_summary">发现页顶栏、菜单和回复栏</string>
+    <string name="flow_requires_glass">在导航与布局中切换到 Glass 后可调</string>
+    <string name="flow_list_layout_label">列表圆角与间距</string>
+    <string name="flow_feedback_label">界面动效</string>
+    <string name="flow_unread_description">%1$d 条未读消息</string>
+    <string name="flow_haptics_label">触觉反馈</string>
+    <string name="flow_haptics_summary">控制 %1$s 下点赞、长按等操作的振动，遵循系统设置</string>
 </resources>
 

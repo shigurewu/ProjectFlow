@@ -2,44 +2,25 @@ package com.huanchengfly.tieba.post.ui.widgets.compose
 
 import android.content.pm.ActivityInfo
 import android.util.Log
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.EaseOutCubic
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -50,56 +31,46 @@ import androidx.compose.material.MaterialTheme
 import androidx.compose.material.ProvideTextStyle
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.PhotoSizeSelectActual
-import androidx.compose.material.icons.rounded.SwapCalls
-import com.huanchengfly.tieba.post.repository.rememberForumAvatar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
-import androidx.compose.ui.util.fastForEachIndexed
-import com.eygraber.compose.placeholder.PlaceholderHighlight
-import com.eygraber.compose.placeholder.material.shimmer
-import com.eygraber.compose.placeholder.material.placeholder
-import com.stoyanvuchev.systemuibarstweaker.rememberSystemUIBarsTweaker
 import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.ThreadBean
@@ -112,14 +83,21 @@ import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.VideoInfo
 import com.huanchengfly.tieba.post.api.models.protos.abstractText
 import com.huanchengfly.tieba.post.api.models.protos.renders
-import com.huanchengfly.tieba.post.arch.BaseComposeActivity.Companion.LocalWindowSizeClass
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.findActivity
 import com.huanchengfly.tieba.post.goToActivity
+import com.huanchengfly.tieba.post.repository.rememberForumAvatar
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass
 import com.huanchengfly.tieba.post.ui.page.photoview.PhotoViewActivity
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowPostType
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowListLayout
+import com.huanchengfly.tieba.post.ui.theme.flow.feedStyle
 import com.huanchengfly.tieba.post.ui.utils.getPhotoViewData
 import com.huanchengfly.tieba.post.ui.widgets.compose.video.DefaultVideoPlayerController
 import com.huanchengfly.tieba.post.ui.widgets.compose.video.OnFullScreenModeChangedListener
@@ -127,19 +105,16 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.video.VideoPlayerControlle
 import com.huanchengfly.tieba.post.ui.widgets.compose.video.VideoPlayerSource
 import com.huanchengfly.tieba.post.ui.widgets.compose.video.rememberVideoPlayerController
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
-import com.huanchengfly.tieba.post.utils.TiebaUtil
 import com.huanchengfly.tieba.post.utils.EmoticonUtil.emoticonString
 import com.huanchengfly.tieba.post.utils.ImageUtil
-import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
+import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.appPreferences
+import com.stoyanvuchev.systemuibarstweaker.rememberSystemUIBarsTweaker
+import kotlin.math.min
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sin
+import kotlinx.collections.immutable.toImmutableList
 
 private val ImmutableHolder<Media>.url: String
     get() = ImageUtil.getUrl(
@@ -162,11 +137,13 @@ private fun UserHeader(
     val context = LocalContext.current
     val user = remember(userProvider) { userProvider() }
     val time = remember(timeProvider) { timeProvider() }
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
     UserHeader(
+        desc = feedSubtitle(glass, time, ""),
         avatar = {
             Avatar(
                 data = user.get { StringUtil.getAvatarUrl(portrait) },
-                size = Sizes.Small,
+                size = FlowSpacing.postAvatar,
                 contentDescription = stringResource(id = R.string.user_portrait)
             )
         },
@@ -177,19 +154,19 @@ private fun UserHeader(
                     username = user.get { name },
                     nickname = user.get { nameShow },
                     color = LocalContentColor.current
-                ),
+                ).let { name -> buildAnnotatedString {
+                    append(name)
+                    if (!glass) withStyle(SpanStyle(color = ExtendedTheme.colors.textSecondary, fontWeight = FontWeight.Normal, fontSize = FlowPostType.metadata)) {
+                        append(" · ")
+                        append(DateTimeUtils.getRelativeTimeString(context, time.toString()))
+                    }
+                } },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = ExtendedTheme.colors.text
             )
         },
         onClick = onClick,
-        desc = {
-            Text(
-                text = DateTimeUtils.getRelativeTimeString(
-                    context,
-                    time.toString()
-                )
-            )
-        },
         content = content,
         modifier = modifier
     )
@@ -258,19 +235,38 @@ private fun String.asForumDisplayName(): String =
 private fun ForumHeader(
     forumName: String,
     forumAvatar: String?,
-    memberNum: Int = 0,
-    postNum: Int = 0,
+    time: Int = 0,
+    showForumStats: Boolean = false,
+    followers: Int = 0,
+    posts: Int = 0,
+    region: String = "",
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit = {},
 ) {
+    val context = LocalContext.current
     val resolvedAvatar = rememberForumAvatar(forumName, forumAvatar)
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
     UserHeader(
+        desc = if (!showForumStats) feedSubtitle(glass, time, region)
+        else if (followers > 0 || posts > 0) {
+            {
+                Text(
+                    listOfNotNull(
+                        followers.takeIf { it > 0 }?.let { stringResource(R.string.text_stat_follow) + " " + it.toLong().getShortNumString() },
+                        posts.takeIf { it > 0 }?.let { stringResource(R.string.text_stat_threads) + " " + it.toLong().getShortNumString() },
+                    ).joinToString("  "),
+                    fontSize = FlowPostType.metadata,
+                    color = ExtendedTheme.colors.textSecondary,
+                    maxLines = 1,
+                )
+            }
+        } else null,
         avatar = {
             if (resolvedAvatar.isNullOrBlank()) {
                 Box(
                     modifier = Modifier
-                        .size(Sizes.Small)
+                        .size(FlowSpacing.postAvatar)
                         .clip(CircleShape)
                         .background(ExtendedTheme.colors.chip),
                     contentAlignment = Alignment.Center
@@ -285,7 +281,7 @@ private fun ForumHeader(
             } else {
                 Avatar(
                     data = resolvedAvatar,
-                    size = Sizes.Small,
+                    size = FlowSpacing.postAvatar,
                     contentDescription = stringResource(id = R.string.forum_portrait)
                 )
             }
@@ -293,21 +289,19 @@ private fun ForumHeader(
         name = {
             Text(
                 // 吧名统一补「吧」后缀：接口给的常是裸名（f1），原版贴吧显示为「f1吧」
-                text = forumName.asForumDisplayName(),
+                text = buildAnnotatedString {
+                    append(forumName.asForumDisplayName())
+                    if (!glass && !showForumStats) withStyle(SpanStyle(fontSize = FlowPostType.metadata, color = ExtendedTheme.colors.textSecondary)) {
+                        if (time > 0) append(" · " + DateTimeUtils.getRelativeTimeString(context, time.toString()))
+                        if (region.isNotBlank()) append(" · " + region)
+                    }
+                },
+                fontSize = FlowPostType.forum,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = ExtendedTheme.colors.text
             )
         },
-        desc = if (memberNum > 0 || postNum > 0) {
-            @Composable {
-                Text(
-                    text = buildString {
-                        if (memberNum > 0) append("关注 ${memberNum.getShortNumString()}")
-                        if (memberNum > 0 && postNum > 0) append("  ")
-                        if (postNum > 0) append("贴子 ${postNum.getShortNumString()}")
-                    }
-                )
-            }
-        } else null,
         onClick = onClick,
         content = content,
         modifier = modifier
@@ -322,61 +316,123 @@ fun Card(
     content: @Composable ColumnScope.() -> Unit = {},
     action: @Composable (ColumnScope.() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = FlowSpacing.postPadding),
+    readingSurface: Boolean = false,
+    nestedSurface: Boolean = false,
+    discoverySurface: Boolean = false,
 ) {
     val cardModifier =
         if (onClick != null) Modifier.debounceClickable(onClick = onClick) else Modifier
 
-    // 紧凑卡片：收窄留白与圆角，单屏容纳更多内容（issue #15）
-    val compact = LocalContext.current.appPreferences.compactFeedCard
-    val cardCorner = if (compact) 10.dp else 14.dp
-    val verticalPadding = if (compact) 10.dp else 14.dp
-    val outerHorizontalPadding = if (compact) 6.dp else 8.dp
-    val innerContentPadding = if (compact) PaddingValues(horizontal = 12.dp) else contentPadding
-
-    val paddingModifier = if (action != null) Modifier.padding(top = verticalPadding)
-    else Modifier.padding(vertical = verticalPadding)
-
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    if (discoverySurface && LocalDiscoveryStream.current && !nestedSurface && !readingSurface) {
+        if (LocalFlowDesign.current == FlowDesign.Glass) {
+            GlassStreamPost(modifier, cardModifier, header, content, action)
+        } else {
+            PixelStreamPost(modifier, cardModifier, header, content, action)
+        }
+        return
+    }
+    val glassGroup = LocalFlowDesign.current == FlowDesign.Glass && !readingSurface
+    val surface = when {
+        readingSurface -> colors.surface
+        glassGroup -> ExtendedTheme.colors.card
+        nestedSurface -> colors.surfaceContainerLow
+        else -> colors.surfaceContainer
+    }
+    val gutter = when {
+        nestedSurface -> FlowSpacing.replyGutter
+        discoverySurface -> FlowSpacing.medium
+        else -> 0.dp
+    }
+    val shape = if (discoverySurface && !glassGroup && !readingSurface) FlowShapes.discovery
+        else LocalFlowListLayout.current.cardShape
+    val groupModifier = if (glassGroup || nestedSurface || discoverySurface) {
+        Modifier.padding(horizontal = gutter).clip(shape)
+    } else {
+        Modifier
+    }
+    val verticalPadding = when {
+        nestedSurface -> FlowSpacing.replyCardPadding
+        discoverySurface || action != null && !readingSurface -> FlowSpacing.medium
+        else -> FlowSpacing.postPadding
+    }
     Column(
-        modifier = cardModifier
-            .then(modifier)
-            // 卡片统一左右边距:上下由列表 spacedBy、左右由此处统一提供
-            .padding(horizontal = outerHorizontalPadding)
-            .clip(RoundedCornerShape(cardCorner))
-            .background(ExtendedTheme.colors.card)
-            // hairline 描边:与背景拉开卡片边界(M3 tonal 语言,无阴影)
-            .border(
-                width = 0.5.dp,
-                color = ExtendedTheme.colors.divider.copy(alpha = 0.45f),
-                shape = RoundedCornerShape(cardCorner)
-            )
-            .then(paddingModifier)
-            .padding(innerContentPadding)
+        modifier = modifier.fillMaxWidth().heightIn(min = FlowSpacing.toolbar)
+            .then(groupModifier)
+            .background(surface)
+            .then(cardModifier)
+            .padding(top = verticalPadding, bottom = if (action == null) verticalPadding else 0.dp)
+            .padding(contentPadding),
+        verticalArrangement = Arrangement.spacedBy(FlowSpacing.small),
     ) {
         header()
-        Column(
-            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
-            modifier = Modifier.padding(top = if (compact) 6.dp else 8.dp)
-        ) {
-            content()
-        }
-        action?.let {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp)
-                    .height(0.5.dp)
-                    .background(ExtendedTheme.colors.divider.copy(alpha = 0.4f))
-            )
-            it(this)
+        val bleed = if (readingSurface || nestedSurface || discoverySurface) 0.dp
+            else contentPadding.calculateLeftPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)
+        androidx.compose.runtime.CompositionLocalProvider(LocalMediaBleed provides bleed) { content() }
+        if (action != null) {
+            if (glassGroup) {
+                VerticalDivider(color = colors.outlineVariant.copy(alpha = 0.55f), thickness = 0.5.dp)
+            }
+            action()
         }
     }
 }
 
+internal val LocalDiscoveryStream = staticCompositionLocalOf { false }
+
+@Composable
+private fun PixelStreamPost(
+    modifier: Modifier, input: Modifier,
+    header: @Composable ColumnScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+    actions: (@Composable ColumnScope.() -> Unit)?,
+) {
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().padding(horizontal = FlowSpacing.medium)
+        .clip(FlowShapes.discovery).background(colors.surfaceContainer).then(input)
+        .padding(horizontal = FlowSpacing.postPadding).padding(top = FlowSpacing.postPadding),
+        verticalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
+        header()
+        content()
+        if (actions != null) actions() else Spacer(Modifier.height(FlowSpacing.medium))
+    }
+}
+
+@Composable
+private fun GlassStreamPost(
+    modifier: Modifier, input: Modifier,
+    header: @Composable ColumnScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+    actions: (@Composable ColumnScope.() -> Unit)?,
+) {
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val card = if (ExtendedTheme.colors.isNightMode)
+        Modifier.padding(horizontal = FlowSpacing.medium).clip(FlowGlassShapes.item).background(colors.surfaceContainer)
+    else Modifier.background(colors.surface)
+    Column(modifier.fillMaxWidth().clipToBounds().then(card).then(input)
+        .padding(horizontal = FlowSpacing.gutter).padding(top = FlowSpacing.medium)) {
+        header()
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val indent = if (maxWidth >= 300.dp) FlowSpacing.postAvatar + FlowSpacing.medium else 0.dp
+            Column(Modifier.fillMaxWidth().padding(start = indent, top = FlowSpacing.small),
+                verticalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
+                content()
+                if (actions != null) actions()
+                androidx.compose.material3.HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant)
+            }
+        }
+    }
+}
+
+private val LocalMediaBleed = staticCompositionLocalOf { 0.dp }
+
 /** 信息流卡片列表纵向间距（紧凑卡片开启时收窄）。 */
 @Composable
 fun feedCardListSpacing(): Dp {
-    return if (LocalContext.current.appPreferences.compactFeedCard) 8.dp else 10.dp
+    if (LocalDiscoveryStream.current && LocalFlowDesign.current == FlowDesign.Glass)
+        return if (ExtendedTheme.colors.isNightMode) FlowSpacing.medium else 0.dp
+    return LocalFlowListLayout.current.cardSpacing
 }
 
 @Composable
@@ -417,7 +473,13 @@ fun ThreadContent(
     isGood: Boolean = false,
     maxLines: Int = 3,
     highlightKeywords: ImmutableList<String> = persistentListOf(),
+    featured: Boolean = false,
+    transitionId: Long = 0L,
 ) {
+    val showSummary = showAbstract && abstractText.isNotBlank() && (!showTitle || title.trim() != abstractText.trim())
+    if ((!showTitle || title.isBlank()) && !showSummary) return
+
+    val type = feedStyle
     val titleText = buildAnnotatedString {
         if (isGood) {
             withStyle(style = SpanStyle(color = ExtendedTheme.colors.accent)) {
@@ -431,7 +493,7 @@ fun ThreadContent(
             }
             append("  ")
         }
-        withStyle(style = SpanStyle(fontWeight = FontWeight.Bold)) {
+        withStyle(SpanStyle(fontWeight = type.title.fontWeight, color = if (featured) ExtendedTheme.colors.primary else Color.Unspecified)) {
             append(title)
         }
     }
@@ -440,25 +502,27 @@ fun ThreadContent(
         modifier = Modifier
             .fillMaxWidth()
             .then(modifier),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(type.textGap)
     ) {
         if (showTitle && title.isNotBlank()) {
             HighlightText(
                 text = titleText,
-                fontSize = 17.sp,
-                lineSpacing = 0.6.sp,
+                modifier = Modifier.sharedThreadBounds(transitionId, ThreadPart.Title),
+                color = ExtendedTheme.colors.text,
+                fontSize = type.title.fontSize,
+                lineHeight = type.title.lineHeight,
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 2,
                 style = MaterialTheme.typography.body1,
                 highlightKeywords = highlightKeywords
             )
         }
-        if (showAbstract && abstractText.isNotBlank()) {
+        if (showSummary) {
             HighlightText(
                 text = abstractText.emoticonString,
-                fontSize = 14.sp,
-                // 列表页行距 1.55（14sp × 1.55 ≈ 22sp），比详情页紧，控制卡片高度
-                lineHeight = 22.sp,
+                color = ExtendedTheme.colors.text,
+                fontSize = type.summary.fontSize,
+                lineHeight = type.summary.lineHeight,
                 lineSpacing = 0.sp,
                 textAlign = TextAlign.Start,
                 overflow = TextOverflow.Ellipsis,
@@ -471,54 +535,7 @@ fun ThreadContent(
 }
 
 @Composable
-fun FeedCardPlaceholder() {
-    Card(
-        header = { UserHeaderPlaceholder(avatarSize = Sizes.Small) },
-        content = {
-            Text(
-                text = "TitlePlaceholder",
-                style = MaterialTheme.typography.subtitle1,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .placeholder(
-                        visible = true,
-                        color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f),
-                        highlight = PlaceholderHighlight.shimmer(),
-                    )
-            )
-
-            Text(
-                text = "Text",
-                style = MaterialTheme.typography.body1,
-                fontSize = 15.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .placeholder(
-                        visible = true,
-                        color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f),
-                        highlight = PlaceholderHighlight.shimmer(),
-                    )
-            )
-        },
-        action = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                repeat(3) {
-                    ActionBtnPlaceholder(
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-    )
-}
+fun FeedCardPlaceholder() = com.huanchengfly.tieba.post.ui.widgets.compose.states.FeedSkeleton()
 
 @Composable
 fun ForumInfoChip(
@@ -528,13 +545,15 @@ fun ForumInfoChip(
 ) {
     val imageUri = imageUriProvider()
     val name = nameProvider()
+    val glass = LocalFlowDesign.current == FlowDesign.Glass
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
     Row(
         modifier = Modifier
-            .height(IntrinsicSize.Min)
-            .clip(RoundedCornerShape(4.dp))
-            .background(color = ExtendedTheme.colors.chip)
+            .clip(if (glass) FlowGlassShapes.control else FlowShapes.pill)
+            .background(if (glass) colors.surfaceContainerLow else colors.secondaryContainer)
             .debounceClickable(onClick = onClick)
-            .padding(4.dp),
+            .padding(start = if (imageUri == null) FlowSpacing.postPadding else FlowSpacing.small,
+                end = FlowSpacing.postPadding, top = FlowSpacing.small, bottom = FlowSpacing.small),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -542,17 +561,16 @@ fun ForumInfoChip(
             Avatar(
                 data = imageUri,
                 contentDescription = stringResource(id = R.string.forum_portrait),
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .aspectRatio(1f),
-                shape = RoundedCornerShape(4.dp)
+                modifier = Modifier.size(feedStyle.actionIcon),
+                shape = CircleShape
             )
         }
         Text(
             text = name.asForumDisplayName(),
-            style = MaterialTheme.typography.body2,
-            color = ExtendedTheme.colors.onChip,
-            fontSize = 12.sp,
+            style = MaterialTheme.typography.body2.merge(feedStyle.count),
+            color = if (glass) colors.primary else colors.onSecondaryContainer,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -566,7 +584,7 @@ private fun MediaPlaceholder(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(if (LocalFlowDesign.current == FlowDesign.Glass) FlowGlassShapes.control else FlowShapes.control)
             .background(ExtendedTheme.colors.chip)
             .clickable(
                 enabled = onClick != null
@@ -594,6 +612,8 @@ private fun ThreadMedia(
     forumId: Long,
     forumName: String,
     threadId: Long,
+    transitionId: Long = threadId,
+    preferPreview: Boolean = false,
     modifier: Modifier = Modifier,
     medias: ImmutableList<ImmutableHolder<Media>> = persistentListOf(),
     videoInfo: ImmutableHolder<VideoInfo>? = null,
@@ -608,19 +628,22 @@ private fun ThreadMedia(
 
     val hideMedia = context.appPreferences.hideMedia
 
-    val windowWidthSizeClass = LocalWindowSizeClass.current.widthSizeClass
-    val singleMediaFraction = remember(windowWidthSizeClass) {
-        if (windowWidthSizeClass == WindowWidthSizeClass.Compact)
-            1f
-        else 0.5f
-    }
-
     val hasMedia = remember(hasPhoto, videoInfo) {
         hasPhoto || videoInfo != null
     }
 
     if (hasMedia) {
-        Box(modifier = modifier) {
+        val glassMedia = LocalFlowDesign.current == FlowDesign.Glass
+        val mediaShape = if (glassMedia) FlowGlassShapes.item else FlowShapes.postMedia
+        val showPhotoPair = mediaCount == 2 && videoInfo == null && !hideMedia
+        val bleed = if (showPhotoPair) 0.dp else LocalMediaBleed.current
+        BoxWithConstraints(modifier = modifier.layout { measurable, constraints ->
+            val inset = bleed.roundToPx()
+            val item = measurable.measure(constraints.offset(horizontal = inset * 2))
+            layout(constraints.constrainWidth(item.width - inset * 2), item.height) {
+                item.placeRelative(-inset, 0)
+            }
+        }.fillMaxWidth()) {
             if (videoInfo != null) {
                 if (hideMedia) {
                     MediaPlaceholder(
@@ -636,14 +659,6 @@ private fun ThreadMedia(
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else {
-                    val aspectRatio = remember(videoInfo) {
-                        max(
-                            videoInfo
-                                .get { thumbnailWidth }
-                                .toFloat() / videoInfo.get { thumbnailHeight },
-                            16f / 9
-                        )
-                    }
                     Box(
                         modifier = Modifier.clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -654,61 +669,19 @@ private fun ThreadMedia(
                         VideoPlayer(
                             videoUrl = videoInfo.get { videoUrl },
                             thumbnailUrl = videoInfo.get { thumbnailUrl },
+                            previewDurationSeconds = videoInfo.get { videoDuration },
                             modifier = Modifier
-                                .fillMaxWidth(singleMediaFraction)
-                                .aspectRatio(aspectRatio)
-                                .clip(RoundedCornerShape(8.dp))
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
+                                .clip(mediaShape)
                         )
                     }
                 }
             } else if (hasPhoto) {
-                // 单图尺寸目标：接近双列网格单元格的观感，而不是整屏铺满。
-                // 规则：高度上限 = 36% 屏高；宽度随图片比例在 55%~100% 之间浮动，
-                // 竖图/超长截图会同时收窄并压到高度上限（Crop 裁掉尾部），横图仍铺满宽度。
-                val configuration = LocalConfiguration.current
-                val fullCardWidth = (configuration.screenWidthDp.dp - 32.dp)
-                val singleMediaWidth = fullCardWidth * singleMediaFraction
-                val maxSingleMediaHeight = configuration.screenHeightDp.dp * 0.36f
-                val singleRatio = remember(isSinglePhoto, medias) {
-                    val first = medias.firstOrNull()?.get()
-                    if (first != null && first.width > 0 && first.height > 0)
-                        first.width.toFloat() / first.height else 0f
-                }
-                val mediaWidthFraction = remember(
-                    isSinglePhoto, singleMediaFraction, singleRatio,
-                    fullCardWidth, maxSingleMediaHeight
-                ) {
-                    if (!isSinglePhoto) 1f
-                    else if (singleRatio <= 0f) singleMediaFraction
-                    else {
-                        val ratio = singleRatio
-                        val wf = if (maxSingleMediaHeight > 0.dp)
-                            (maxSingleMediaHeight * ratio / fullCardWidth)
-                        else 1f
-                        wf.coerceIn(minOf(0.55f, singleMediaFraction), singleMediaFraction)
-                    }
-                }
-                val mediaAspectRatio = remember(
-                    isSinglePhoto, medias, mediaWidthFraction,
-                    fullCardWidth, maxSingleMediaHeight
-                ) {
-                    val first = medias.firstOrNull()?.get()
-                    val real = if (first != null && first.width > 0 && first.height > 0)
-                        first.width.toFloat() / first.height else 0f
-                    if (isSinglePhoto) {
-                        if (real <= 0f) 2f
-                        else {
-                            // 保证「宽度 / 比例」不超过高度上限：撞到上限的长图会被裁切而不是拉长
-                            val capRatio = if (maxSingleMediaHeight > 0.dp)
-                                (fullCardWidth * mediaWidthFraction / maxSingleMediaHeight) else 0f
-                            maxOf(real, capRatio)
-                        }
-                    } else {
-                        // 多图：等分网格，用首图比例估算单元格高度，保持网格不塌也不过分瘦长
-                        val cell = if (real > 0f) real.coerceIn(0.75f, 1.4f) else 1f
-                        min(medias.size, 3) * cell
-                    }
-                }
+                val first = medias.first().get()
+                val sourceRatio = if (first.width > 0 && first.height > 0) first.width.toFloat() / first.height else 0f
+
+
                 if (hideMedia) {
                     val photoViewData = remember(
                         medias, forumId, forumName, threadId
@@ -742,50 +715,13 @@ private fun ThreadMedia(
                         }
                     )
                 } else {
-                    val showMediaCount = remember(medias) { min(medias.size, 3) }
-                    val hasMoreMedia = remember(medias) { medias.size > 3 }
-                    val showMedias = remember(medias) { medias.subList(0, showMediaCount) }
-                    Box {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth(mediaWidthFraction)
-                                .aspectRatio(mediaAspectRatio)
-                                .clip(RoundedCornerShape(8.dp)),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            showMedias.fastForEachIndexed { index, media ->
-                                val photoViewData = remember(
-                                    index, medias, forumId, forumName, threadId
-                                ) {
-                                    getPhotoViewData(
-                                        medias = medias.map { it.get() },
-                                        forumId = forumId,
-                                        forumName = forumName,
-                                        threadId = threadId,
-                                        index = index
-                                    )
-                                }
-                                NetworkImage(
-                                    imageUri = remember(media) { media.url },
-                                    contentDescription = stringResource(id = R.string.desc_photo),
-                                    modifier = Modifier
-                                        .focusable()
-                                        .fillMaxHeight()
-                                        .weight(1f),
-                                    photoViewData = photoViewData,
-                                    contentScale = ContentScale.Crop,
-                                    enablePreview = true
-                                )
-                            }
-                        }
-                        if (hasMoreMedia) {
-                            Badge(
-                                icon = Icons.Rounded.PhotoSizeSelectActual,
-                                text = "${medias.size}",
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(8.dp)
-                            )
+                    val photos = remember(medias) { medias.map { it.get() } }
+                    PostPhotoGrid(maxWidth, mediaCount, sourceRatio, { index ->
+                        val media = medias[index]
+                        if (preferPreview) media.get { srcPic }.ifBlank { media.url } else media.url
+                    }, sharedId = transitionId) { index ->
+                        remember(index, photos, forumId, forumName, threadId) {
+                            getPhotoViewData(photos, forumId, forumName, threadId, index)
                         }
                     }
                 }
@@ -803,10 +739,30 @@ private fun ThreadMedia(
         forumId = item.get { forumId },
         forumName = item.get { forumName },
         threadId = item.get { threadId },
+        transitionId = item.get { id },
         medias = item.getImmutableList { media },
         videoInfo = item.get { videoInfo }?.wrapImmutable(),
         modifier = modifier,
     )
+}
+
+@Composable
+internal fun Modifier.quotedPost(instant: Boolean = false, onClick: () -> Unit): Modifier {
+    val interaction = if (instant) Modifier.clickable(onClick = onClick) else Modifier.debounceClickable(onClick = onClick)
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    if (LocalFlowDesign.current == FlowDesign.Pixel) {
+        return fillMaxWidth().clip(FlowShapes.item).background(colors.surfaceContainerHighest)
+            .then(interaction).padding(FlowSpacing.postPadding)
+    }
+    return fillMaxWidth().clip(FlowGlassShapes.control).background(colors.surfaceContainerLow)
+        .drawBehind {
+            val rail = FlowSpacing.replyRail.toPx()
+            val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) 0f else size.width - rail
+            drawRect(colors.primary.copy(alpha = .65f), androidx.compose.ui.geometry.Offset(x, 0f),
+                androidx.compose.ui.geometry.Size(rail, size.height))
+        }
+        .then(interaction)
+        .padding(horizontal = FlowSpacing.postPadding, vertical = FlowSpacing.medium)
 }
 
 @Composable
@@ -867,286 +823,6 @@ private fun ThreadForumInfo(
     }
 }
 
-@Composable
-fun ThreadReplyBtn(
-    replyNum: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    ActionBtn(
-        icon = {
-            Icon(
-                imageVector = ImageVector.vectorResource(id = R.drawable.ic_comment_new),
-                contentDescription = stringResource(id = R.string.desc_comment),
-                modifier = Modifier.size(18.dp),
-            )
-        },
-        text = {
-            Text(
-                text = if (replyNum == "0" || replyNum.isEmpty())
-                    stringResource(id = R.string.title_reply)
-                else replyNum.toLongOrNull()?.getShortNumString() ?: replyNum
-            )
-        },
-        modifier = modifier,
-        onClick = onClick,
-        color = ExtendedTheme.colors.textSecondary,
-    )
-}
-
-/**
- * 可复用的动画心形:交叉淡化空心/实心 + 按压缩放 + 点赞瞬间"心跳式"双脉冲过冲 + 旋转摆动 + 光环扩散 + 粒子爆裂。
- * interactionSource 用于感知按压(与外层 clickable 共用);不传则无按压效果。
- */
-@Composable
-fun AgreeHeart(
-    hasAgree: Boolean,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    iconSize: Dp = 18.dp,
-    interactionSource: MutableInteractionSource? = null,
-) {
-    val pressed = if (interactionSource != null) {
-        interactionSource.collectIsPressedAsState()
-    } else {
-        remember { mutableStateOf(false) }
-    }
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed.value) 0.85f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 800f),
-        label = "agreePressScale"
-    )
-    var burstKey by remember { mutableIntStateOf(0) }
-    val wasAgree = remember { mutableStateOf(hasAgree) }
-    LaunchedEffect(hasAgree) {
-        if (hasAgree && !wasAgree.value) burstKey++
-        wasAgree.value = hasAgree
-    }
-    // 心跳式双脉冲:撑大 → 收缩 → 回弹落定,比单次过冲更有"怦然"感
-    val likeScale = remember { Animatable(1f) }
-    val likeRotation = remember { Animatable(0f) }
-    LaunchedEffect(burstKey) {
-        if (burstKey > 0) {
-            likeScale.snapTo(1f)
-            likeRotation.snapTo(0f)
-            likeScale.animateTo(1.25f, tween(durationMillis = 90, easing = EaseOutCubic))
-            likeRotation.animateTo(-12f, tween(durationMillis = 90, easing = EaseOutCubic))
-            likeScale.animateTo(0.85f, tween(durationMillis = 90, easing = EaseOutCubic))
-            likeRotation.animateTo(9f, spring(dampingRatio = 0.55f, stiffness = 700f))
-            likeScale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 700f))
-            likeRotation.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 700f))
-        }
-    }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .size(iconSize * 1.2f)
-            .graphicsLayer {
-                scaleX = pressScale * likeScale.value
-                scaleY = pressScale * likeScale.value
-                rotationZ = likeRotation.value
-            }
-    ) {
-        Crossfade(
-            targetState = hasAgree,
-            animationSpec = tween(durationMillis = 150),
-            label = "agreeIcon"
-        ) { agreed ->
-            Icon(
-                imageVector = if (agreed) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = stringResource(id = R.string.desc_like),
-                tint = tint,
-                modifier = Modifier.size(iconSize)
-            )
-        }
-        AgreeBurst(
-            triggerKey = burstKey,
-            modifier = Modifier.size(iconSize * 3.2f)
-        )
-    }
-}
-
-/**
- * 计数数字上滚/下滚:数值增大时旧值上移淡出、新值自下而上进入;减小时方向镜像。
- */
-@Composable
-fun RollingCount(
-    text: String,
-    color: Color,
-    modifier: Modifier = Modifier,
-    style: TextStyle = MaterialTheme.typography.caption,
-) {
-    AnimatedContent(
-        targetState = text,
-        transitionSpec = {
-            val increasing = targetState.toLongOrNull()?.let { new ->
-                initialState.toLongOrNull()?.let { new > it }
-            } != false
-            val slide = slideInVertically(tween(180, easing = EaseOutCubic)) {
-                if (increasing) it else -it
-            } + fadeIn(tween(180))
-            val outSlide = slideOutVertically(tween(180, easing = EaseOutCubic)) {
-                if (increasing) -it else it
-            } + fadeOut(tween(180))
-            slide togetherWith outSlide
-        },
-        label = "rollingCount",
-        modifier = modifier
-    ) { value ->
-        Text(text = value, style = style, color = color)
-    }
-}
-
-@Composable
-fun ThreadAgreeBtn(
-    hasAgree: Boolean,
-    agreeNum: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val hapticFeedback = LocalHapticFeedback.current
-    val contentColor =
-        if (hasAgree) ExtendedTheme.colors.primary else ExtendedTheme.colors.textSecondary
-    val animatedColor by animateColorAsState(
-        targetValue = contentColor,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 1600f),
-        label = "agreeBtnContentColor"
-    )
-    val interactionSource = remember { MutableInteractionSource() }
-
-    val numText = if (agreeNum == "0" || agreeNum.isEmpty())
-        stringResource(id = R.string.title_agree)
-    else agreeNum.toLongOrNull()?.getShortNumString() ?: agreeNum
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        // 与分享/评论一致：内容在自身权重格内居中，否则点赞会贴左
-        horizontalArrangement = Arrangement.Center,
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .debounceClickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                onClick = {
-                    if (!hasAgree) {
-                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                    } else {
-                        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                    onClick()
-                }
-            )
-            .padding(vertical = 16.dp)
-    ) {
-        AgreeHeart(
-            hasAgree = hasAgree,
-            tint = animatedColor,
-            interactionSource = interactionSource
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        RollingCount(text = numText, color = animatedColor)
-    }
-}
-
-/**
- * 点赞爆发:中心闪光 + 光环扩散 + 12 粒变速粒子放射(420ms),仅在 triggerKey 递增时播放一次。
- * 粒子按索引确定性抖动(角度/距离/大小各异),视觉上更"炸"而非均匀圆点。
- */
-@Composable
-private fun AgreeBurst(
-    triggerKey: Int,
-    modifier: Modifier = Modifier,
-) {
-    val progress = remember { Animatable(1f) }
-    LaunchedEffect(triggerKey) {
-        if (triggerKey > 0) {
-            progress.snapTo(0f)
-            progress.animateTo(1f, tween(durationMillis = 420, easing = FastOutLinearInEasing))
-        }
-    }
-    if (progress.value >= 1f) return
-    val primaryColor = ExtendedTheme.colors.primary
-    val colors = listOf(
-        primaryColor,
-        ExtendedTheme.colors.accent,
-        MaterialTheme.colors.secondary,
-        primaryColor,
-        primaryColor,
-        MaterialTheme.colors.secondary,
-        ExtendedTheme.colors.accent,
-        primaryColor,
-        ExtendedTheme.colors.accent,
-        primaryColor,
-        MaterialTheme.colors.secondary,
-        primaryColor,
-    )
-    Canvas(modifier = modifier) {
-        val p = progress.value
-        val maxRadius = size.minDimension / 2f
-
-        // 中心闪光:前 40% 进度内一个实心光斑快速放大淡出,撑出"爆点"
-        if (p < 0.4f) {
-            val flashP = p / 0.4f
-            drawCircle(
-                color = primaryColor.copy(alpha = 0.35f * (1f - flashP)),
-                radius = maxRadius * (0.25f + 0.35f * flashP),
-                center = center
-            )
-        }
-
-        // 光环扩散:细描边圆环向外扩张并淡出
-        drawCircle(
-            color = primaryColor.copy(alpha = 0.55f * (1f - p)),
-            radius = maxRadius * (0.3f + 0.7f * p),
-            center = center,
-            style = Stroke(width = 2.dp.toPx() * (1f - p))
-        )
-
-        // 12 粒粒子:索引驱动确定性抖动,双速档(偶数快奇数慢)拉开层次
-        repeat(12) { i ->
-            val angle = (i / 12f * 2f * PI.toFloat()) - (PI / 2f).toFloat() +
-                    0.22f * (if (i % 2 == 0) 1f else -1f)
-            val speedFactor = if (i % 2 == 0) 1f else 0.72f
-            val radius = maxRadius * (0.3f + 0.7f * p) * speedFactor
-            val dotRadius = (if (i % 3 == 0) 2.6f else 1.8f).dp.toPx() * (1f - 0.45f * p)
-            drawCircle(
-                color = colors[i].copy(alpha = (1f - p).coerceIn(0f, 1f)),
-                radius = dotRadius,
-                center = Offset(
-                    center.x + cos(angle) * radius,
-                    center.y + sin(angle) * radius
-                )
-            )
-        }
-    }
-}
-
-@Composable
-fun ThreadShareBtn(
-    shareNum: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    ActionBtn(
-        icon = {
-            Icon(
-                imageVector = Icons.Rounded.SwapCalls,
-                contentDescription = stringResource(id = R.string.desc_share),
-                modifier = Modifier.size(18.dp),
-            )
-        },
-        text = {
-            Text(
-                text = if (shareNum == "0" || shareNum.isEmpty())
-                    stringResource(id = R.string.title_share)
-                else shareNum.toLongOrNull()?.getShortNumString() ?: shareNum
-            )
-        },
-        modifier = modifier,
-        onClick = onClick,
-        color = ExtendedTheme.colors.textSecondary,
-    )
-}
 
 @Composable
 @JvmName("FeedCardForThreadInfo")
@@ -1159,21 +835,26 @@ fun FeedCard(
     onClickUser: (User) -> Unit = {},
     onClickForum: (SimpleForum) -> Unit = {},
     onClickOriginThread: (OriginThreadInfo) -> Unit = {},
+    featured: Boolean = false,
+    authorFirst: Boolean = false,
+    discoverySurface: Boolean = false,
     dislikeAction: @Composable () -> Unit = {},
 ) {
-    val context = LocalContext.current
-    Card(
-        header = {
+    val imageCount = item.get { media.size }
+    val showForumName = !authorFirst && (discoverySurface || LocalContext.current.appPreferences.feedCardShowForumName)
+    val metadata: @Composable () -> Unit = {
             // 吧名模式：头部显示所在吧而非作者（issue #13）
-            val showForumName = LocalContext.current.appPreferences.feedCardShowForumName
             val author = remember(item) { item.getNullableImmutable { author } }
             if (showForumName) {
                 val forumInfo = remember(item) { item.getNullableImmutable { forumInfo } }
                 ForumHeader(
                     forumName = forumInfo?.get { name } ?: item.get { forumName },
                     forumAvatar = forumInfo?.get { avatar },
-                    memberNum = forumInfo?.get { memberNum } ?: 0,
-                    postNum = forumInfo?.get { postNum } ?: 0,
+                    showForumStats = discoverySurface,
+                    followers = forumInfo?.get { memberNum } ?: 0,
+                    posts = forumInfo?.get { postNum } ?: 0,
+                    time = item.get { lastTimeInt },
+                    region = author?.get { ip_address }.orEmpty(),
                     onClick = {
                         forumInfo?.let { onClickForum(it.get()) }
                     },
@@ -1191,71 +872,50 @@ fun FeedCard(
                     ) { dislikeAction() }
                 }
             }
-        },
+    }
+    Card(
+        discoverySurface = discoverySurface,
+        header = { metadata() },
         content = {
             ThreadContent(
+                transitionId = item.get { id },
                 title = item.get { title },
                 abstractText = item.get { abstractText },
                 tabName = item.get { tabName },
                 showTitle = item.get { isNoTitle != 1 && title.isNotBlank() },
                 showAbstract = item.get { abstractText.isNotBlank() },
                 isGood = item.get { isGood == 1 },
+                maxLines = if (imageCount == 0) 2 else 3,
+                featured = featured,
             )
 
-            ThreadMedia(
-                item = item,
-            )
+            ThreadMedia(item)
 
             item.getNullableImmutable { origin_thread_info }
                 .takeIf { item.get { is_share_thread } == 1 }?.let {
                     OriginThreadCard(
                         originThreadInfo = it,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(ExtendedTheme.colors.floorCard)
-                            .debounceClickable(onClick = {
-                                onClickOriginThread(it.get())
-                            })
-                            .padding(16.dp)
+                            .quotedPost { onClickOriginThread(it.get()) }
                     )
                 }
 
             // 吧名模式下头部已展示所在吧，底部吧信息条隐藏
-            if (!LocalContext.current.appPreferences.feedCardShowForumName) {
+            if (!showForumName) {
                 ThreadForumInfo(item = item, onClick = onClickForum)
             }
         },
         action = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThreadShareBtn(
-                    shareNum = item.get { shareNum }.toString(),
-                    onClick = {
-                        // 之前这里是空的 onClick，点了没反应（动态页分享失效）
-                        TiebaUtil.shareText(
-                            context,
-                            "https://tieba.baidu.com/p/${item.get { id }}",
-                            item.get { title }
-                        )
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-
-                ThreadReplyBtn(
-                    replyNum = item.get { replyNum }.toString(),
-                    onClick = { onClickReply(item.get()) },
-                    modifier = Modifier.weight(1f)
-                )
-
-                ThreadAgreeBtn(
-                    hasAgree = item.get { agree?.hasAgree == 1 },
-                    agreeNum = item.get { agreeNum }.toString(),
-                    onClick = { onAgree(item.get()) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            FeedActions(
+                threadId = item.get { id }.toString(),
+                title = item.get { title },
+                shares = item.get { shareNum }.toString(),
+                replies = item.get { replyNum }.toString(),
+                likes = item.get { agreeNum }.toString(),
+                liked = item.get { agree?.hasAgree == 1 },
+                onReply = { onClickReply(item.get()) },
+                onLike = { onAgree(item.get()) },
+            )
         },
         onClick = { onClick(item.get()) },
         modifier = modifier,
@@ -1274,15 +934,33 @@ fun FeedCard(
     onClickUser: (id: Long) -> Unit = {},
     onClickForum: (name: String) -> Unit = {},
     onClickOriginThread: (OriginThreadInfo) -> Unit = {},
+    discoverySurface: Boolean = false,
 ) {
     val context = LocalContext.current
+    val photos = remember(item) {
+        item.get { threadInfo.media }.mapNotNull { image ->
+            val preview = image.smallPic.ifBlank { image.bigPic.ifBlank { image.waterPic } }
+            if (preview.isBlank()) return@mapNotNull null
+            wrapImmutable(Media(
+                srcPic = preview,
+                bigPic = image.bigPic.ifBlank { image.waterPic.ifBlank { preview } },
+                width = image.width.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                height = image.height.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                isLongPic = image.isLongPic,
+            ))
+        }.toImmutableList()
+    }
+    val showForumName = discoverySurface || context.appPreferences.feedCardShowForumName
     Card(
+        discoverySurface = discoverySurface,
         header = {
             // 吧名模式：头部显示所在吧而非作者（issue #13）
-            if (LocalContext.current.appPreferences.feedCardShowForumName) {
+            if (showForumName) {
                 ForumHeader(
                     forumName = item.get { threadInfo.forumName },
                     forumAvatar = item.get { threadInfo.avatar },
+                    showForumStats = discoverySurface,
+                    time = item.get { threadInfo.createTime.toInt() },
                     onClick = { onClickForum(item.get { threadInfo.forumName }) },
                 )
             } else {
@@ -1299,7 +977,8 @@ fun FeedCard(
         },
         content = {
             ThreadContent(
-                title = item.get { threadInfo.title!! },
+                transitionId = item.get { threadInfo.threadId },
+                title = item.get { threadInfo.title.orEmpty() },
                 abstractText = item.get { threadInfo.abstractText },
                 showTitle = item.get { threadInfo.title?.isNotBlank() == true },
                 showAbstract = item.get { threadInfo.abstractText.isNotBlank() },
@@ -1309,9 +988,10 @@ fun FeedCard(
                 forumId = item.get { threadInfo.forumId },
                 forumName = item.get { threadInfo.forumName },
                 threadId = item.get { threadInfo.threadId },
+                medias = photos,
             )
             // 吧名模式下头部已展示所在吧，底部吧信息条隐藏
-            if (!LocalContext.current.appPreferences.feedCardShowForumName) {
+            if (!showForumName) {
                 ThreadForumInfo(
                     forumName = item.get { threadInfo.forumName },
                     forumAvatar = item.get { threadInfo.avatar },
@@ -1320,36 +1000,16 @@ fun FeedCard(
             }
         },
         action = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThreadShareBtn(
-                    shareNum = item.get { threadInfo.shareNum }.toString(),
-                    onClick = {
-                        val info = item.get { threadInfo }
-                        TiebaUtil.shareText(
-                            context,
-                            "https://tieba.baidu.com/p/${info.id}",
-                            info.title
-                        )
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-
-                ThreadReplyBtn(
-                    replyNum = item.get { threadInfo.replyNum }.toString(),
-                    onClick = { onClickReply(item.get()) },
-                    modifier = Modifier.weight(1f)
-                )
-
-                ThreadAgreeBtn(
-                    hasAgree = item.get { threadInfo.agree.hasAgree == 1 },
-                    agreeNum = item.get { threadInfo.agreeNum }.toString(),
-                    onClick = { onAgree(item.get()) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            FeedActions(
+                threadId = item.get { threadInfo.id }.toString(),
+                title = item.get { threadInfo.title },
+                shares = item.get { threadInfo.shareNum }.toString(),
+                replies = item.get { threadInfo.replyNum }.toString(),
+                likes = item.get { threadInfo.agreeNum }.toString(),
+                liked = item.get { threadInfo.agree.hasAgree == 1 },
+                onReply = { onClickReply(item.get()) },
+                onLike = { onAgree(item.get()) },
+            )
         },
         onClick = { onClick(item.get()) },
         modifier = modifier,
@@ -1371,8 +1031,8 @@ fun FeedCard(
     profileAuthorPortrait: String = "",
     headerAction: @Composable () -> Unit = {},
 ) {
-    val context = LocalContext.current
     Card(
+        discoverySurface = profileCard,
         header = {
             // 吧名模式：头部显示所在吧而非作者（issue #13）
             if (!profileCard && LocalContext.current.appPreferences.feedCardShowForumName) {
@@ -1395,6 +1055,7 @@ fun FeedCard(
         },
         content = {
             ThreadContent(
+                transitionId = item.get { thread_id },
                 title = item.get { title },
                 abstractText = item.get { abstractText },
                 showTitle = item.get { is_ntitle != 1 && title.isNotBlank() },
@@ -1406,6 +1067,7 @@ fun FeedCard(
                 forumName = item.get { forum_name },
                 threadId = item.get { thread_id },
                 medias = item.getImmutableList { media },
+                preferPreview = profileCard,
                 videoInfo = item.getNullableImmutable { video_info }
             )
 
@@ -1414,12 +1076,7 @@ fun FeedCard(
                     OriginThreadCard(
                         originThreadInfo = it,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(ExtendedTheme.colors.floorCard)
-                            .debounceClickable(onClick = {
-                                onClickOriginThread(it.get())
-                            })
-                            .padding(16.dp)
+                            .quotedPost { onClickOriginThread(it.get()) }
                     )
                 }
 
@@ -1433,92 +1090,20 @@ fun FeedCard(
             }
         },
         action = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThreadShareBtn(
-                    shareNum = item.get { share_num }.toString(),
-                    onClick = {
-                        TiebaUtil.shareText(
-                            context,
-                            "https://tieba.baidu.com/p/${item.get { thread_id }}",
-                            item.get { title }
-                        )
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-
-                ThreadReplyBtn(
-                    replyNum = item.get { reply_num }.toString(),
-                    onClick = { onClickReply(item.get()) },
-                    modifier = Modifier.weight(1f)
-                )
-
-                ThreadAgreeBtn(
-                    hasAgree = item.get { agree?.hasAgree == 1 },
-                    agreeNum = item.get { agree_num }.toString(),
-                    onClick = { onAgree(item.get()) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            FeedActions(
+                threadId = item.get { thread_id }.toString(),
+                title = item.get { title },
+                shares = item.get { share_num }.toString(),
+                replies = item.get { reply_num }.toString(),
+                likes = item.get { agree_num }.toString(),
+                liked = item.get { agree?.hasAgree == 1 },
+                onReply = { onClickReply(item.get()) },
+                onLike = { onAgree(item.get()) },
+            )
         },
         onClick = { onClick(item.get()) },
         modifier = modifier,
     )
-}
-
-@Composable
-private fun ActionBtnPlaceholder(
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = Modifier
-            .padding(vertical = 16.dp)
-            .then(modifier),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = "Button",
-            style = MaterialTheme.typography.caption,
-            modifier = Modifier
-                .placeholder(
-                    visible = true,
-                    color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f),
-                    highlight = PlaceholderHighlight.shimmer(),
-                ),
-        )
-    }
-}
-
-@Composable
-private fun ActionBtn(
-    icon: @Composable () -> Unit,
-    text: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-    color: Color = LocalContentColor.current,
-    onClick: (() -> Unit)? = null,
-) {
-    val clickableModifier =
-        if (onClick != null) Modifier.debounceClickable(onClick = onClick) else Modifier
-    Row(
-        modifier = clickableModifier
-            .padding(vertical = 16.dp)
-            .then(modifier),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        ProvideContentColor(color = color) {
-            Box(modifier = Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                icon()
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            ProvideTextStyle(value = MaterialTheme.typography.caption) {
-                text()
-            }
-        }
-    }
 }
 
 @Composable
@@ -1527,6 +1112,7 @@ fun VideoPlayer(
     thumbnailUrl: String,
     modifier: Modifier = Modifier,
     title: String = "",
+    previewDurationSeconds: Int = 0,
 ) {
     val context = LocalContext.current
     val systemUIBarsTweaker = rememberSystemUIBarsTweaker()
@@ -1559,43 +1145,26 @@ fun VideoPlayer(
     LaunchedEffect(videoPlayerController) {
         controllerHolder.value = videoPlayerController
     }
-    val fullScreen by (videoPlayerController as DefaultVideoPlayerController).collect { isFullScreen }
-    val videoPlayerContent =
-        movableContentOf { isFullScreen: Boolean, playerModifier: Modifier ->
-            com.huanchengfly.tieba.post.ui.widgets.compose.video.VideoPlayer(
-                videoPlayerController = videoPlayerController,
-                modifier = playerModifier,
-                backgroundColor = if (isFullScreen) Color.Black else Color.Transparent
-            )
-        }
-
-    if (fullScreen) {
-        Spacer(
-            modifier = modifier
+    val playback = videoPlayerController as DefaultVideoPlayerController
+    val fullScreen by playback.collect { isFullScreen }
+    // The two windows only own their rendering surfaces. Keep playback alive across swaps.
+    DisposableEffect(videoPlayerController) {
+        playback.initialize()
+        onDispose { videoPlayerController.release() }
+    }
+    val playerContent: @Composable (Modifier) -> Unit = { bounds ->
+        com.huanchengfly.tieba.post.ui.widgets.compose.video.VideoPlayer(
+            videoPlayerController = videoPlayerController,
+            modifier = bounds,
+            backgroundColor = if (fullScreen) Color.Black else Color.Transparent,
+            previewDurationSeconds = previewDurationSeconds
         )
-        FullScreen {
-            DisposableEffect(
-                videoPlayerContent(
-                    true,
-                    Modifier.fillMaxSize()
-                )
-            ) {
-                onDispose {
-                    videoPlayerController.release()
-                }
-            }
-        }
+    }
+    if (fullScreen) {
+        Spacer(modifier)
+        FullScreen { playerContent(Modifier.fillMaxSize()) }
     } else {
-        DisposableEffect(
-            videoPlayerContent(
-                false,
-                modifier
-            )
-        ) {
-            onDispose {
-                videoPlayerController.release()
-            }
-        }
+        playerContent(modifier)
     }
 }
 
@@ -1618,3 +1187,124 @@ fun FeedCardPreview() {
 
 
 
+
+
+@Composable
+private fun feedSubtitle(glass: Boolean, time: Int, region: String): (@Composable () -> Unit)? {
+    if (!glass || (time <= 0 && region.isBlank())) return null
+    val context = LocalContext.current
+    val caption = listOfNotNull(
+        if (time > 0) DateTimeUtils.getRelativeTimeString(context, time.toString()) else null,
+        region.takeIf { it.isNotBlank() }
+    ).joinToString(" \u00b7 ")
+    return {
+        Text(caption, fontSize = FlowPostType.metadata, color = ExtendedTheme.colors.textSecondary,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun PostPhotoGrid(
+    maxWidth: Dp,
+    mediaCount: Int,
+    sourceRatio: Float,
+    url: (Int) -> String,
+    sharedId: Long = 0L,
+    viewer: @Composable (Int) -> com.huanchengfly.tieba.post.models.PhotoViewData,
+) {
+    if (mediaCount <= 0) return
+    val isSinglePhoto = mediaCount == 1
+    val glassMedia = LocalFlowDesign.current == FlowDesign.Glass
+    val mediaShape = if (glassMedia) FlowGlassShapes.item else FlowShapes.postMedia
+    val dim = if (ExtendedTheme.colors.isNightMode && !LocalContext.current.appPreferences.imageDarkenWhenNightMode) 0.10f else 0f
+    var decodedRatio by androidx.compose.runtime.saveable.rememberSaveable(url(0)) { mutableStateOf(0f) }
+    val firstRatio = if (sourceRatio > 0f) sourceRatio else decodedRatio
+    val preview = feedPhotoPreview(sourceRatio, decodedRatio)
+    val showMediaCount = min(mediaCount, 9)
+    val hasMoreMedia = mediaCount > showMediaCount
+    val gap = if (glassMedia) FlowSpacing.mediaGap else FlowSpacing.small
+    val columns = if (showMediaCount == 4) 2 else 3
+    val tileSize = (maxWidth - gap * (columns - 1)) / columns
+    val previewWidth = if (isSinglePhoto) {
+        // Bound tall previews without introducing a second crop or changing the full-size viewer.
+        val maxPreviewHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * .30f)
+            .coerceIn(156.dp, 260.dp)
+        minOf(tileSize * 2 + gap, maxPreviewHeight * preview.ratio)
+    } else maxWidth
+
+    @Composable
+    fun Photo(index: Int, tileModifier: Modifier) {
+        val data = viewer(index)
+        val first = index == 0 && sharedId > 0L
+        val picId = data.data?.takeUnless { it.originUrl.isNullOrBlank() }?.picId.orEmpty()
+        val cachedTile = remember(sharedId, picId) { ThreadPhotoPreviews.cacheKey(sharedId, picId) }
+        if (first) androidx.compose.runtime.LaunchedEffect(sharedId, picId, firstRatio) {
+            ThreadPhotoPreviews.save(sharedId, picId, firstRatio)
+        }
+        NetworkImage(
+            previewCacheKey = cachedTile,
+            onCached = if (sharedId > 0L) ({ key ->
+                if (first) ThreadPhotoPreviews.save(sharedId, picId, firstRatio, key)
+                else ThreadPhotoPreviews.saveTile(sharedId, picId, key)
+            }) else null,
+            imageUri = url(index),
+            contentDescription = stringResource(if (isSinglePhoto && preview.cropped) R.string.flow_view_full_image else R.string.desc_photo),
+            modifier = tileModifier.sharedThreadBounds(if (first) sharedId else 0L, ThreadPart.Photo)
+                .focusable().drawWithContent {
+                drawContent()
+                if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
+            },
+            photoViewData = data,
+            contentScale = ContentScale.Crop,
+            showRetry = true,
+            onDecodedSize = if (isSinglePhoto && sourceRatio <= 0f) ({ size ->
+                if (size.width > 0 && size.height > 0) decodedRatio = size.width.toFloat() / size.height
+            }) else null,
+            enablePreview = true,
+        )
+    }
+
+    Box(Modifier.width(previewWidth).pixelPhotoEdge(mediaShape).clip(mediaShape)) {
+        if (isSinglePhoto) {
+            Photo(0, Modifier.fillMaxWidth().aspectRatio(preview.ratio))
+            if (preview.cropped) {
+                // The underlying image owns the full hit area and the viewer action.
+                val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+                androidx.compose.material3.Text(
+                    text = stringResource(R.string.flow_view_full_image),
+                    style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                    color = if (glassMedia) Color.White else scheme.inverseOnSurface,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(FlowSpacing.medium)
+                        .background(
+                            if (glassMedia) Color.Black.copy(alpha = .76f) else scheme.inverseSurface,
+                            if (glassMedia) FlowGlassShapes.control else CircleShape
+                        )
+                        .padding(horizontal = FlowSpacing.medium, vertical = FlowSpacing.small),
+                )
+            }
+        } else {
+            val rows = remember(showMediaCount, glassMedia) { feedPhotoRows(showMediaCount, glassMedia) }
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                rows.forEach { row ->
+                    val rowHeight = if (row.size == 2 && rows.size > 1 && columns == 3)
+                        (previewWidth - gap) * 0.375f else (previewWidth - gap * (row.size - 1)) / row.size
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        row.forEach { index ->
+                            Box(Modifier.weight(1f).height(rowHeight)) {
+                                Photo(index, Modifier.fillMaxSize())
+                                if (hasMoreMedia && index == showMediaCount - 1) {
+                                    Box(
+                                        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text("+${mediaCount - showMediaCount}", color = Color.White)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

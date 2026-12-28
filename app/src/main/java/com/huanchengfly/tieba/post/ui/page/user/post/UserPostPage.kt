@@ -1,5 +1,6 @@
-﻿package com.huanchengfly.tieba.post.ui.page.user.post
+package com.huanchengfly.tieba.post.ui.page.user.post
 
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -14,8 +15,8 @@ import kotlinx.coroutines.CancellationException
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.material.AlertDialog
-import androidx.compose.material.TextButton
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformActionDialog
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformInlineAction
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -64,20 +65,20 @@ import com.huanchengfly.tieba.post.arch.getOrNull
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SubPostsPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.widgets.compose.Button
-import com.huanchengfly.tieba.post.ui.widgets.compose.PullRefreshLogoIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowRefreshBox
 import com.huanchengfly.tieba.post.ui.widgets.compose.Card
 import com.huanchengfly.tieba.post.ui.widgets.compose.Container
 import com.huanchengfly.tieba.post.ui.widgets.compose.EmptyIllustration
 import com.huanchengfly.tieba.post.ui.widgets.compose.EmptyState
 import com.huanchengfly.tieba.post.ui.widgets.compose.ErrorScreen
 import com.huanchengfly.tieba.post.ui.widgets.compose.FeedCard
+import com.huanchengfly.tieba.post.ui.widgets.compose.sharedThreadBounds
 import com.huanchengfly.tieba.post.ui.widgets.compose.FeedCardPlaceholder
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
 import com.huanchengfly.tieba.post.ui.widgets.compose.LoadMoreLayout
@@ -206,7 +207,7 @@ fun UserPostPage(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(rememberScrollState(), flingBehavior = platformFling())
                     .padding(vertical = 16.dp),
                 contentAlignment = Alignment.TopCenter
             ) {
@@ -243,7 +244,7 @@ fun UserPostPage(
         val pullRefreshModifier =
             if (enablePullRefresh) Modifier.pullRefresh(pullRefreshState) else Modifier
 
-        Box(modifier = pullRefreshModifier) {
+        FlowRefreshBox(pullRefreshState, isRefreshing, modifier = pullRefreshModifier) {
             LoadMoreLayout(
                 isLoading = isLoadingMore,
                 onLoadMore = {
@@ -373,13 +374,6 @@ fun UserPostPage(
                 )
             }
 
-            PullRefreshLogoIndicator(
-                refreshing = isRefreshing,
-                state = pullRefreshState,
-                modifier = Modifier.align(Alignment.TopCenter),
-                backgroundColor = ExtendedTheme.colors.pullRefreshIndicator,
-                contentColor = ExtendedTheme.colors.onPrimary,
-            )
         }
     }
 }
@@ -416,7 +410,7 @@ private fun UserPostList(
                 Text(if (visibilitySyncing) "正在核对帖子可见范围…" else visibilityError.orEmpty(),
                     style = MaterialTheme.typography.caption, color = ExtendedTheme.colors.textSecondary,
                     modifier = Modifier.weight(1f))
-                if (!visibilitySyncing) TextButton(onClick = onRetryVisibility) { Text("重试") }
+                if (!visibilitySyncing) PlatformInlineAction(onClick = onRetryVisibility) { Text("重试") }
             }
         }
         items(
@@ -426,23 +420,27 @@ private fun UserPostList(
             }
         ) { itemData ->
             Container(fluid = fluid) {
-                UserPostItem(
-                    post = itemData,
-                    canManage = canManage,
-                    publicIds = publicIds,
-                    visibilityRevision = visibilityRevision,
-                    visibilitySyncing = visibilitySyncing,
-                    authorName = authorName,
-                    authorPortrait = authorPortrait,
-                    onClick = onClickItem,
-                    onAgree = onAgreeItem,
-                    onClickReply = onClickReply,
-                    onClickUser = onClickUser,
-                    onClickForum = onClickForum,
-                    onClickOriginThread = onClickOriginThread,
-                    onTogglePrivacy = onTogglePrivacy,
-                    onDeleteThread = onDeleteThread,
-                )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.huanchengfly.tieba.post.ui.widgets.compose.LocalDiscoveryStream provides true,
+                ) {
+                    UserPostItem(
+                        post = itemData,
+                        canManage = canManage,
+                        publicIds = publicIds,
+                        visibilityRevision = visibilityRevision,
+                        visibilitySyncing = visibilitySyncing,
+                        authorName = authorName,
+                        authorPortrait = authorPortrait,
+                        onClick = onClickItem,
+                        onAgree = onAgreeItem,
+                        onClickReply = onClickReply,
+                        onClickUser = onClickUser,
+                        onClickForum = onClickForum,
+                        onClickOriginThread = onClickOriginThread,
+                        onTogglePrivacy = onTogglePrivacy,
+                        onDeleteThread = onDeleteThread,
+                    )
+                }
             }
         }
     }
@@ -485,25 +483,12 @@ fun UserPostItem(
         var showDeleteConfirm by remember(tid) { mutableStateOf(false) }
 
         if (privacyDialog && canManage) {
-            AlertDialog(
+            PlatformActionDialog(
+                title = "帖子可见范围",
                 onDismissRequest = { privacyDialog = false },
-                title = { Text("帖子可见范围") },
-                text = {
-                    Column {
-                        listOf(false to "公开", true to "仅自己可见").forEach { (value, label) ->
-                            androidx.compose.foundation.layout.Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth().clickable { targetHidden = value }
-                            ) {
-                                androidx.compose.material.RadioButton(selected = targetHidden == value,
-                                    onClick = { targetHidden = value })
-                                Text(label)
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(enabled = !visibilitySyncing && !busy, onClick = {
+                action = "保存",
+                enabled = !visibilitySyncing && !busy,
+                onAction = {
                         privacyDialog = false
                         if (!busy) {
                             busy = true
@@ -516,27 +501,31 @@ fun UserPostItem(
                                 }
                             }
                         }
-                    }) { Text("保存") }
-                },
-                dismissButton = { TextButton(onClick = { privacyDialog = false }) { Text("取消") } }
-            )
+                }
+            ) {
+                    Column {
+                        listOf(false to "公开", true to "仅自己可见").forEach { (value, label) ->
+                            com.huanchengfly.tieba.post.ui.widgets.compose.PlatformOption(label, targetHidden == value) { targetHidden = value }
+                        }
+                    }
+                }
+
         }
         if (showDeleteConfirm && canManage) {
-            AlertDialog(
+            PlatformActionDialog(
+                title = "删除帖子",
                 onDismissRequest = { showDeleteConfirm = false },
-                title = { Text("删除帖子") },
-                text = { Text("确定删除这条帖子吗？删除后无法在这里恢复。") },
-                confirmButton = {
-                    TextButton(onClick = {
+                action = "删除",
+                destructive = true,
+                onAction = {
                         showDeleteConfirm = false
                         if (!busy) {
                             busy = true
                             onDeleteThread(item.get { forum_id }, tid, item.get { forum_name }) { busy = false }
                         }
-                    }) { Text("删除", color = MaterialTheme.colors.error) }
-                },
-                dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("取消") } }
-            )
+                }
+            ) { androidx.compose.material3.Text("确定删除这条帖子吗？删除后无法在这里恢复。") }
+
         }
         FeedCard(
             item = item,
@@ -545,7 +534,7 @@ fun UserPostItem(
             profileAuthorPortrait = authorPortrait,
             onClick = { onClick(it.thread_id, null, false) },
             onAgree = onAgree,
-            modifier = modifier,
+            modifier = modifier.sharedThreadBounds(item.get { thread_id }),
             onClickReply = onClickReply,
             onClickUser = onClickUser,
             onClickForum = onClickForum,
@@ -564,11 +553,11 @@ fun UserPostItem(
                             imageVector = androidx.compose.material.icons.Icons.Rounded.MoreHoriz,
                             contentDescription = "帖子更多操作", tint = ExtendedTheme.colors.textSecondary)
                     }
-                    androidx.compose.material.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        androidx.compose.material.DropdownMenuItem(onClick = {
+                    com.huanchengfly.tieba.post.ui.widgets.compose.PlatformDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem(onClick = {
                             menu = false; targetHidden = hidden; privacyDialog = true
                         }) { Text("可见范围：" + visibility.label) }
-                        androidx.compose.material.DropdownMenuItem(onClick = {
+                        com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem(onClick = {
                             menu = false; showDeleteConfirm = true
                         }) { Text("删除帖子", color = MaterialTheme.colors.error) }
                     }
@@ -577,6 +566,7 @@ fun UserPostItem(
         )
     } else {
         Card(
+            discoverySurface = true,
             header = {
                 UserHeader(
                     nameProvider = { item.get { user_name } },

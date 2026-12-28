@@ -1,5 +1,10 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose
 
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Box
@@ -14,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.FractionalThreshold
 import androidx.compose.material.Surface
@@ -225,10 +229,33 @@ fun DefaultIndicator(
     pullToLoadText: String = stringResource(id = R.string.pull_to_load),
     releaseToLoadText: String = stringResource(id = R.string.release_to_load),
 ) {
+    if (com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign.current ==
+        com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign.Glass) {
+        val palette = androidx.compose.material3.MaterialTheme.colorScheme
+        Surface(
+            elevation = 0.dp, shape = RoundedCornerShape(100),
+            color = if (loadEnd && !isLoading) palette.surfaceContainerLow else palette.surfaceContainer.copy(alpha = 0.94f), contentColor = palette.onSurfaceVariant
+        ) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (isLoading) {
+                    PlatformLoading(Modifier.size(20.dp), color = palette.onSurfaceVariant)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(when {
+                    isLoading -> loadingText
+                    loadEnd -> loadEndText
+                    willLoad -> releaseToLoadText
+                    else -> pullToLoadText
+                }, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
+        }
+        return
+    }
     Surface(
-        elevation = 8.dp,
+        elevation = 0.dp,
         shape = RoundedCornerShape(100),
-        color = ExtendedTheme.colors.loadMoreIndicator,
+        color = if (loadEnd && !isLoading) androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow else ExtendedTheme.colors.loadMoreIndicator,
         contentColor = ExtendedTheme.colors.text
     ) {
         Row(
@@ -239,11 +266,7 @@ fun DefaultIndicator(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    strokeWidth = 3.dp,
-                    color = ExtendedTheme.colors.primary
-                )
+                LoadMoreWave()
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(text = loadingText, modifier = Modifier.padding(horizontal = 8.dp))
             } else if (loadEnd) {
@@ -301,3 +324,25 @@ private val <T> SwipeableState<T>.LoadPreDownPostUpNestedScrollConnection: Neste
 
         private fun Offset.toFloat(): Float = this.y
     }
+@Composable
+private fun LoadMoreWave() {
+    val color = androidx.compose.material3.MaterialTheme.colorScheme.primary
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "loadMore")
+    val phase = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * kotlin.math.PI).toFloat(),
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing),
+        ),
+        label = "loadMorePhase",
+    )
+    Canvas(Modifier.size(width = FlowSpacing.control, height = FlowSpacing.postPadding)) {
+        val path = Path()
+        for (sample in 0..32) {
+            val fraction = sample / 32f
+            val y = center.y + kotlin.math.sin(fraction * (4 * kotlin.math.PI).toFloat() - phase.value) * size.height / 4
+            if (sample == 0) path.moveTo(0f, y) else path.lineTo(size.width * fraction, y)
+        }
+        drawPath(path, color, style = Stroke(width = FlowSpacing.replyRail.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    }
+}

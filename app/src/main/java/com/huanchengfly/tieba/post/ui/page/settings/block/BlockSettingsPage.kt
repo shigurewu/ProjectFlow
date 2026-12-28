@@ -1,5 +1,7 @@
 package com.huanchengfly.tieba.post.ui.page.settings.block
 
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
+
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -36,7 +38,7 @@ fun BlockSettingsPage(
     navigator: DestinationsNavigator
 ) {
     MyScaffold(
-        backgroundColor = Color.Transparent,
+        backgroundColor = com.huanchengfly.tieba.post.ui.page.settings.components.settingsCanvas,
         topBar = {
             TitleCentredToolbar(
                 title = {
@@ -52,6 +54,7 @@ fun BlockSettingsPage(
         },
     ) { paddingValues ->
         LazyColumn(
+            flingBehavior = platformFling(),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),

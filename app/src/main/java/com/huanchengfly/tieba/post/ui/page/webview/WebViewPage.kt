@@ -1,5 +1,7 @@
 package com.huanchengfly.tieba.post.ui.page.webview
 
+import com.huanchengfly.tieba.post.ui.widgets.compose.MenuLabel
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -22,13 +24,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.DropdownMenuItem
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
 import androidx.compose.material.Icon
-import androidx.compose.material.LinearProgressIndicator
+import com.huanchengfly.tieba.post.ui.widgets.compose.BrowserTitle
+import com.huanchengfly.tieba.post.ui.widgets.compose.BrowserMenuIcon
+import com.huanchengfly.tieba.post.ui.widgets.compose.BrowserProgress
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
@@ -72,7 +75,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberSaveableWebViewState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberWebViewNavigator
 import com.huanchengfly.tieba.post.utils.AccountUtil
-import com.huanchengfly.tieba.post.utils.DialogUtil
+import com.huanchengfly.tieba.post.ui.widgets.compose.showActivityPrompt
 import com.huanchengfly.tieba.post.utils.PermissionUtils
 import com.huanchengfly.tieba.post.utils.PermissionUtils.PermissionData
 import com.huanchengfly.tieba.post.utils.TiebaUtil
@@ -115,11 +118,6 @@ fun WebViewPage(
     val currentHost by remember {
         derivedStateOf {
             webViewState.lastLoadedUrl?.toUri()?.host.orEmpty().lowercase()
-        }
-    }
-    val isExternalHost by remember {
-        derivedStateOf {
-            currentHost.isNotEmpty() && !isInternalHost(currentHost)
         }
     }
 
@@ -166,39 +164,22 @@ fun WebViewPage(
     MyScaffold(
         topBar = {
             Toolbar(
-                title = {
-                    Column {
-                        Text(
-                            text = displayPageTitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (isExternalHost) {
-                            Text(
-                                text = currentHost,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = ExtendedTheme.colors.onTopBarSecondary,
-                                style = MaterialTheme.typography.caption
-                            )
-                        }
-                    }
-                },
+                title = { BrowserTitle(displayPageTitle, currentHost, isLoading, animatedProgress) },
                 navigationIcon = { BackNavigationIcon(onBackPressed = { navigator.navigateUp() }) },
                 actions = {
                     val menuState = rememberMenuState()
                     ClickMenu(
                         menuContent = {
-                            DropdownMenuItem(
+                            PlatformMenuItem(
                                 onClick = {
                                     val url = webViewState.webView?.url ?: initialUrl
                                     TiebaUtil.copyText(context, url)
                                     dismiss()
                                 }
                             ) {
-                                Text(text = stringResource(id = R.string.title_copy_link))
+                                MenuLabel(R.string.title_copy_link)
                             }
-                            DropdownMenuItem(
+                            PlatformMenuItem(
                                 onClick = {
                                     val uri = (webViewState.webView?.url ?: initialUrl).toUri()
                                     context.startActivity(
@@ -210,31 +191,24 @@ fun WebViewPage(
                                     dismiss()
                                 }
                             ) {
-                                Text(text = stringResource(id = R.string.title_open_in_browser))
+                                MenuLabel(R.string.title_open_in_browser)
                             }
-                            DropdownMenuItem(
+                            PlatformMenuItem(
                                 onClick = {
                                     webViewNavigator.reload()
                                     dismiss()
                                 }
                             ) {
-                                Text(text = stringResource(id = R.string.title_refresh))
+                                MenuLabel(R.string.title_refresh)
                             }
                         },
                         menuState = menuState,
                         triggerShape = CircleShape
                     ) {
-                        Box(
-                            modifier = Modifier.size(48.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = stringResource(id = R.string.btn_more)
-                            )
-                        }
+                        BrowserMenuIcon()
                     }
                 },
+                content = { BrowserProgress(isLoading, animatedProgress) },
             )
         }
     ) { paddingValues ->
@@ -258,12 +232,6 @@ fun WebViewPage(
                 chromeClient = remember { MyWebChromeClient(context, coroutineScope) }
             )
 
-            if (isLoading) {
-                LinearProgressIndicator(
-                    progress = animatedProgress,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
         }
     }
 }
@@ -557,14 +525,11 @@ class MyWebChromeClient(
         message: String?,
         result: JsResult?,
     ): Boolean {
-        DialogUtil.build(view?.context ?: context)
-            .setMessage(message)
-            .setPositiveButton(R.string.button_sure_default) { _, _ ->
-                result?.confirm()
-            }
-            .setCancelable(false)
-            .create()
-            .show()
+        (view?.context ?: context).showActivityPrompt(
+            url?.toUri()?.host.orEmpty(), message.orEmpty(), R.string.button_sure_default,
+            negative = null, cancelable = false,
+            onCancel = { result?.cancel() }, onConfirm = { result?.confirm() }
+        )
         return true
     }
 
@@ -576,8 +541,8 @@ class MyWebChromeClient(
     ): Boolean {
         val context = view.context ?: context
         if ("ClipboardGuardCopyRequest".equals(message, ignoreCase = true)) {
-            val uri = Uri.parse(url)
-            if (uri != null && uri.host != null) {
+            val uri = url?.toUri()
+            if (uri != null && !uri.host.isNullOrBlank()) {
                 PermissionDialog(
                     context,
                     PermissionBean(
@@ -593,19 +558,12 @@ class MyWebChromeClient(
                     .setOnGrantedCallback { result.confirm() }
                     .setOnDeniedCallback { result.cancel() }
                     .show()
-            }
+            } else result.cancel()
         } else {
-            DialogUtil.build(view.context)
-                .setTitle("Confirm")
-                .setMessage(message)
-                .setPositiveButton(android.R.string.ok) { _, _ ->
-                    result.confirm()
-                }
-                .setNegativeButton(android.R.string.cancel) { _, _ ->
-                    result.cancel()
-                }
-                .create()
-                .show()
+            view.context.showActivityPrompt(
+                url?.toUri()?.host.orEmpty(), message.orEmpty(), android.R.string.ok,
+                onCancel = { result.cancel() }, onConfirm = { result.confirm() }
+            )
         }
         return true
     }
