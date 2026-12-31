@@ -1,5 +1,6 @@
 package com.huanchengfly.tieba.post.activities
 
+import androidx.activity.addCallback
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.app.Activity
@@ -115,6 +116,16 @@ abstract class BaseActivity<VB : ViewBinding> : AppCompatActivity(), ExtraRefres
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this) {
+            if (!HandleBackUtil.handleBackPress(this@BaseActivity)) {
+                isEnabled = false
+                try {
+                    onBackPressedDispatcher.onBackPressed()
+                } finally {
+                    isEnabled = true
+                }
+            }
+        }
         if (isNeedFixBg) fixBackground()
         getDeviceDensity()
         INSTANCE.addActivity(this)
@@ -207,12 +218,6 @@ abstract class BaseActivity<VB : ViewBinding> : AppCompatActivity(), ExtraRefres
         super.setSupportActionBar(toolbar)
         if (toolbar is TintToolbar) {
             mTintToolbar = toolbar
-        }
-    }
-
-    override fun onBackPressed() {
-        if (!HandleBackUtil.handleBackPress(this)) {
-            super.onBackPressed()
         }
     }
 

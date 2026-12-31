@@ -14,6 +14,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import com.huanchengfly.tieba.post.utils.AccountUtil
 import androidx.core.app.NotificationCompat
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.TiebaApi
@@ -25,8 +26,24 @@ import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
 
+internal data class UnreadCounts(val replies: Int, val mentions: Int) {
+    val total: Int get() = (replies.toLong() + mentions).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
+    companion object {
+        fun parse(reply: String?, at: String?): UnreadCounts? {
+            fun count(value: String?) = value?.trim()?.toIntOrNull()?.takeIf { it >= 0 }
+            val replies = count(reply)
+            val mentions = count(at)
+            if (replies == null && mentions == null) return null
+            return UnreadCounts(replies ?: 0, mentions ?: 0)
+        }
+    }
+}
+
 class NotifyJobService : JobService() {
-    var notificationManager: NotificationManager? = null
+    private val notificationManager by lazy { getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager }
+    private var activeCall: Call<MsgBean>? = null
+
     private fun createChannel(id: String, name: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -35,92 +52,73 @@ class NotifyJobService : JobService() {
             )
             channel.group = CHANNEL_GROUP
             channel.setShowBadge(true)
-            notificationManager!!.createNotificationChannel(channel)
+            notificationManager.createNotificationChannel(channel)
         }
     }
 
     override fun onStartJob(params: JobParameters): Boolean {
-        Log.i(TAG, "onStartJob")
-        notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (notificationManager != null) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val channelGroup = NotificationChannelGroup(CHANNEL_GROUP, CHANNEL_GROUP_NAME)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    channelGroup.description = "贴吧的各种消息通知"
-                }
-                notificationManager!!.createNotificationChannelGroup(channelGroup)
-                createChannel(CHANNEL_REPLY, CHANNEL_REPLY_NAME)
-                createChannel(CHANNEL_AT, CHANNEL_AT_NAME)
-            }
-        }
-        TiebaApi.getInstance().msg().enqueue(object : Callback<MsgBean> {
+        val uid = AccountUtil.currentAccount?.uid?.takeIf { it.isNotBlank() } ?: return false
+        val request = TiebaApi.getInstance().msg()
+        activeCall = request
+        request.enqueue(object : Callback<MsgBean> {
             override fun onFailure(call: Call<MsgBean>, t: Throwable) {
-                jobFinished(params, true)
+                if (activeCall !== call) return
+                activeCall = null
+                jobFinished(params, uid == AccountUtil.currentAccount?.uid)
             }
 
             override fun onResponse(call: Call<MsgBean>, response: Response<MsgBean>) {
-                val msgBean = response.body() ?: return
-                if (notificationManager != null) {
-                    var total = 0
-                    if ("0" != msgBean.message?.replyMe) {
-                        val replyCount = msgBean.message?.replyMe?.let { Integer.valueOf(it) }
-                        if (replyCount != null) {
-                            total += replyCount
-                        }
-                        sendBroadcast(
-                            Intent()
-                                .setAction(ACTION_NEW_MESSAGE)
-                                .putExtra("channel", CHANNEL_REPLY)
-                                .putExtra("count", replyCount)
-                        )
-                        updateNotification(
-                            getString(
-                                R.string.tips_message_reply,
-                                msgBean.message?.replyMe
-                            ),
-                            ID_REPLY,
-                            CHANNEL_REPLY,
-                            CHANNEL_REPLY_NAME,
-                            Intent(ACTION_VIEW, Uri.parse("tblite://notifications/0"))
-                        )
+                if (activeCall !== call) return
+                activeCall = null
+                try {
+                    if (uid != AccountUtil.currentAccount?.uid || !response.isSuccessful) return
+                    val body = response.body() ?: return
+                    if (!body.errorCode.isNullOrBlank() && body.errorCode != "0") return
+                    val message = body.message ?: return
+                    val counts = UnreadCounts.parse(message.replyMe, message.atMe) ?: return
+                    broadcastCount(uid, CHANNEL_TOTAL, counts.total)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        val group = NotificationChannelGroup(CHANNEL_GROUP, CHANNEL_GROUP_NAME)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) group.description = "贴吧的各种消息通知"
+                        notificationManager.createNotificationChannelGroup(group)
+                        createChannel(CHANNEL_REPLY, CHANNEL_REPLY_NAME)
+                        createChannel(CHANNEL_AT, CHANNEL_AT_NAME)
                     }
-                    if ("0" != msgBean.message?.atMe) {
-                        val atCount = msgBean.message?.atMe?.let { Integer.valueOf(it) }
-                        if (atCount != null) {
-                            total += atCount
-                        }
-                        sendBroadcast(
-                            Intent()
-                                .setAction(ACTION_NEW_MESSAGE)
-                                .putExtra("channel", CHANNEL_AT)
-                                .putExtra("count", msgBean.message?.atMe)
-                        )
-                        updateNotification(
-                            getString(
-                                R.string.tips_message_at,
-                                msgBean.message?.atMe
-                            ),
-                            ID_AT,
-                            CHANNEL_AT,
-                            CHANNEL_AT_NAME,
-                            Intent(ACTION_VIEW, Uri.parse("tblite://notifications/1"))
-                        )
-                    }
-                    sendBroadcast(
-                        Intent()
-                            .setAction(ACTION_NEW_MESSAGE)
-                            .putExtra("channel", CHANNEL_TOTAL)
-                            .putExtra("count", total)
-                    )
+                    publish(uid, counts.replies, ID_REPLY, CHANNEL_REPLY, CHANNEL_REPLY_NAME, R.string.tips_message_reply, 0)
+                    publish(uid, counts.mentions, ID_AT, CHANNEL_AT, CHANNEL_AT_NAME, R.string.tips_message_at, 1)
+                } catch (e: SecurityException) {
+                    Log.w(TAG, "Notifications unavailable", e)
+                } finally {
+                    jobFinished(params, response.code() >= 500)
                 }
-                jobFinished(params, false)
             }
         })
         return true
     }
 
+    private fun broadcastCount(uid: String, channel: String, count: Int) {
+        sendBroadcast(Intent(ACTION_NEW_MESSAGE).setPackage(packageName)
+            .putExtra("uid", uid).putExtra("channel", channel).putExtra("count", count))
+    }
+
+    private fun publish(uid: String, count: Int, id: Int, channel: String, name: String, text: Int, tab: Int) {
+        if (count == 0) {
+            notificationManager.cancel(id)
+            return
+        }
+        broadcastCount(uid, channel, count)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        updateNotification(getString(text, count.toString()), id, channel, name,
+            Intent(ACTION_VIEW, Uri.parse("tblite://notifications/$tab")))
+    }
+
     override fun onStopJob(params: JobParameters): Boolean {
-        return true
+        val request = activeCall
+        activeCall = null
+        request?.cancel()
+        return request != null
     }
 
     /**
@@ -171,7 +169,7 @@ class NotifyJobService : JobService() {
             )
             .setColor(ThemeUtils.getColorByAttr(this, R.attr.colorPrimary))
             .build()
-        notificationManager!!.notify(id, notification)
+        notificationManager.notify(id, notification)
     }
 
     companion object {

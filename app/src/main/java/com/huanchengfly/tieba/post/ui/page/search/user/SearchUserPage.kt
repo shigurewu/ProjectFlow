@@ -62,8 +62,7 @@ fun SearchUserPage(
 ) {
     val navigator = LocalNavigator.current
     LazyLoad(loaded = viewModel.initialized) {
-        viewModel.send(SearchUserUiIntent.Refresh(keyword))
-        viewModel.initialized = true
+        viewModel.initialize(listOf(SearchUserUiIntent.Refresh(keyword)))
     }
     val currentKeyword by viewModel.uiState.collectPartialAsState(
         prop1 = SearchUserUiState::keyword,

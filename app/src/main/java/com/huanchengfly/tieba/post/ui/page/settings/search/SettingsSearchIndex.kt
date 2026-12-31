@@ -49,11 +49,15 @@ internal data class SettingsSearchIndexedEntry(
 
 internal object SettingsSearchIndex {
 
-    // Han-Latin 转写仅 API 24+ 可用；低版本退化为原文匹配
-    private val transliterator: Transliterator? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            runCatching { Transliterator.getInstance("Han-Latin; Latin-ASCII; Lower") }.getOrNull()
-        } else null
+    // Android 10 之前保留原文与关键词检索，不在旧系统加载 ICU 转写类。
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    private object Pinyin {
+        private val transliterator = runCatching {
+            Transliterator.getInstance("Han-Latin; Latin-ASCII; Lower")
+        }.getOrNull()
+
+        fun convert(title: String) = transliterator?.transliterate(title)
+    }
 
     val entries: List<SettingsSearchEntry> = listOf(
         // ── 设置主页
@@ -107,7 +111,7 @@ internal object SettingsSearchIndex {
     private fun indexedEntry(context: Context, entry: SettingsSearchEntry): SettingsSearchIndexedEntry {
         val title = context.getString(entry.titleRes)
         val summary = entry.summaryRes?.let { context.getString(it) }.orEmpty()
-        val py = transliterator?.transliterate(title)
+        val py = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Pinyin.convert(title) else null)
             ?.replace(Regex("[^a-z0-9\\s]"), "")
             ?.trim()
             .orEmpty()

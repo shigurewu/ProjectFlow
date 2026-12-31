@@ -48,7 +48,7 @@ sealed interface ImStatus {
  * 一期范围：前台收发文本私信；App 启动即建连，无独立进程后台保活（二期）。
  * 协议要点（详见 docs 设计/私信功能调研）：
  * - 1v1 私信共用一个 priv 消息组（groupType=6），会话按对端 uid 划分视图；
- * - recordId = priv 组 lastMsgId * 100 + 1；
+ * - recordId 由 priv 组 lastMsgId 起算，游标尚未推进时继续递增；
  * - 推送（CMD 202006）只带 groupId/msgId，需再按游标增量拉取（CMD 202003）。
  */
 object ImManager {
@@ -67,6 +67,7 @@ object ImManager {
 
     /** 消息组本地拉取游标：groupId → 已拉取的最大 msgId */
     private val gid2LastMsgId = ConcurrentHashMap<Long, Long>()
+    private val localMessageIds = ImLocalMessageIds()
     private val pullCheckpoint by lazy { ImPullCheckpoint(App.INSTANCE.dataStore) }
     @Volatile private var authPrivateHead = 0L
 
@@ -149,6 +150,7 @@ object ImManager {
         privGid = 0L
         authPrivateHead = 0L
         gid2LastMsgId.clear()
+        localMessageIds.clear()
         _imStatus.value = ImStatus.Idle
     }
 
@@ -304,27 +306,31 @@ object ImManager {
         }
     }
 
-    /**
-     * 发送文本私信。返回服务端分配的 msgId；被屏蔽时抛 [ImException]。
-     */
-    suspend fun sendMessage(toUid: Long, content: String): Long {
+    /** A normal return means the server confirmed delivery, independently of local persistence. */
+    internal suspend fun sendMessage(
+        expectedOwner: String, toUid: Long, content: String, peerName: String, peerPortrait: String,
+    ): ConfirmedSend {
         check(_imStatus.value == ImStatus.Ready && privGid > 0L) { "私信服务未连接" }
         val owner = accountUid
         val ownId = myUid
         val group = privGid
         val epoch = generation.get()
-        check(owner.isNotBlank() && owner == AccountUtil.currentAccount?.uid) { "账号正在切换，请稍后重试" }
-        val recordId = maxOf(gid2LastMsgId[group] ?: 0L, authPrivateHead) * 100 + 1
+        check(owner.isNotBlank() && owner == expectedOwner && owner == AccountUtil.currentAccount?.uid) {
+            "账号正在切换，请稍后重试"
+        }
+        val recordId = localMessageIds.next(toUid, maxOf(gid2LastMsgId[group] ?: 0L, authPrivateHead))
         val body = connection.request(ImConstants.CMD_COMMIT_PERSONAL_MSG,
             ImApi.buildCommitPersonalMsg(toUid, content, recordId))
         val msgId = ImApi.parseCommitPersonalMsg(body)
-        check(epoch == generation.get()) { "账号已切换，请在原账号确认发送结果" }
-        if (msgId > 0L) DatabaseUtil.storeImMessage(ImMessage(
-            uid = owner, peerUid = toUid, groupId = group, msgId = msgId,
-            msgType = ImConstants.MSG_TYPE_TEXT, content = content,
-            createTime = System.currentTimeMillis() / 1000, fromUid = ownId, isMine = true
-        ))
-        return msgId
+        return persistConfirmedSend(msgId) {
+            check(epoch == generation.get() && owner == AccountUtil.currentAccount?.uid)
+            DatabaseUtil.storeImMessage(ImMessage(
+                uid = owner, peerUid = toUid, groupId = group, msgId = msgId,
+                msgType = ImConstants.MSG_TYPE_TEXT, content = content,
+                createTime = System.currentTimeMillis() / 1000, fromUid = ownId, isMine = true
+            ))
+            DatabaseUtil.updateImPeer(owner, toUid, peerName, peerPortrait)
+        }
     }
 
     /**

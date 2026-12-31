@@ -2,11 +2,12 @@ package com.huanchengfly.tieba.post.utils
 
 import android.content.Context
 import android.os.Looper
-import android.text.TextUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.github.panpf.sketch.sketch
 import java.io.File
 import java.math.BigDecimal
-import kotlin.concurrent.thread
+import java.math.RoundingMode
 
 /**
  * 图片缓存工具类
@@ -15,141 +16,31 @@ import kotlin.concurrent.thread
 object ImageCacheUtil {
     const val DEFAULT_DISK_CACHE_DIR = "image_manager_disk_cache"
 
-    /**
-     * 清除图片磁盘缓存
-     */
-    fun clearImageDiskCache(context: Context) {
-        try {
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                thread {
-                    context.sketch
-                        .downloadCache
-                        .clear()
-                    context.sketch
-                        .resultCache
-                        .clear()
-                }
-            } else {
-                context.sketch
-                    .downloadCache
-                    .clear()
-                context.sketch
-                    .resultCache
-                    .clear()
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
-
-    /**
-     * 清除图片内存缓存
-     */
     fun clearImageMemoryCache(context: Context) {
-        try {
-            if (Looper.myLooper() == Looper.getMainLooper()) { //只能在主线程执行
-                context.sketch
-                    .memoryCache
-                    .clear()
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
+        if (Looper.myLooper() == Looper.getMainLooper()) context.sketch.memoryCache.clear()
+    }
+
+    private fun directories(context: Context) = imageCacheRoots(context.cacheDir, context.externalCacheDir)
+
+    suspend fun clearImageAllCache(context: Context): Boolean {
+        val app = context.applicationContext
+        val memoryOk = withContext(Dispatchers.Main.immediate) {
+            runCatching { clearImageMemoryCache(app) }.isSuccess
+        }
+        return withContext(Dispatchers.IO) {
+            val downloadsOk = runCatching { app.sketch.downloadCache.clear() }.isSuccess
+            val resultsOk = runCatching { app.sketch.resultCache.clear() }.isSuccess
+            val legacyOk = runCatching { clearImageDirectories(directories(app)) }.getOrDefault(false)
+            memoryOk && downloadsOk && resultsOk && legacyOk
         }
     }
 
-    /**
-     * 清除图片所有缓存
-     */
-    fun clearImageAllCache(context: Context) {
-        clearImageDiskCache(context)
-        clearImageMemoryCache(context)
-        val imageExternalCacheDir =
-            context.externalCacheDir.toString() + File.separator + DEFAULT_DISK_CACHE_DIR
-        deleteFolderFile(imageExternalCacheDir, false)
-        deleteFolderFile(context.cacheDir.toString() + File.separator + ".shareTemp", false)
-    }
+    fun getCacheSize(context: Context): String = runCatching {
+        val sketch = context.sketch
+        val size = sketch.downloadCache.size + sketch.resultCache.size + imageDirectoryBytes(directories(context))
+        getFormatSize(size.toDouble())
+    }.getOrDefault("")
 
-    /**
-     * 获取缓存大小
-     *
-     * @return CacheSize
-     */
-    fun getCacheSize(context: Context): String {
-        try {
-            val glideCacheSize = getFolderSize(
-                File(
-                    context.cacheDir,
-                    DEFAULT_DISK_CACHE_DIR
-                )
-            ).toDouble()
-            val shareCacheSize = getFolderSize(File(context.cacheDir, ".shareTemp")).toDouble()
-            val sketchCacheSize = context.sketch.run { downloadCache.size + resultCache.size }
-            return getFormatSize(glideCacheSize + shareCacheSize + sketchCacheSize)
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        return ""
-    }
-
-    /**
-     * 获取指定文件夹内所有文件大小的和
-     *
-     * @param file file
-     * @return size
-     */
-    private fun getFolderSize(file: File): Long {
-        var size: Long = 0
-        try {
-            val fileList = file.listFiles() ?: return 0
-            for (aFileList in fileList) {
-                size = if (aFileList.isDirectory) {
-                    size + getFolderSize(aFileList)
-                } else {
-                    size + aFileList.length()
-                }
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        return size
-    }
-
-    /**
-     * 删除指定目录下的文件，这里用于缓存的删除
-     *
-     * @param filePath       filePath
-     * @param deleteThisPath deleteThisPath
-     */
-    private fun deleteFolderFile(filePath: String, deleteThisPath: Boolean) {
-        if (!TextUtils.isEmpty(filePath)) {
-            try {
-                val file = File(filePath)
-                if (file.isDirectory) {
-                    file.listFiles()?.forEach {
-                        deleteFolderFile(it.absolutePath, true)
-                    }
-                }
-                if (deleteThisPath) {
-                    if (!file.isDirectory) {
-                        file.delete()
-                    } else {
-                        if (file.listFiles().isNullOrEmpty()) {
-                            file.delete()
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-    }
-
-    /**
-     * 格式化单位
-     *
-     * @param size size
-     * @return size
-     */
     fun getFormatSize(size: Double): String {
         val kiloByte = size / 1024
         if (kiloByte < 1) {
@@ -158,19 +49,55 @@ object ImageCacheUtil {
         val megaByte = kiloByte / 1024
         if (megaByte < 1) {
             val result1 = BigDecimal(java.lang.Double.toString(kiloByte))
-            return result1.setScale(2, BigDecimal.ROUND_HALF_UP).toPlainString() + "KB"
+            return result1.setScale(2, RoundingMode.HALF_UP).toPlainString() + "KB"
         }
         val gigaByte = megaByte / 1024
         if (gigaByte < 1) {
             val result2 = BigDecimal(java.lang.Double.toString(megaByte))
-            return result2.setScale(2, BigDecimal.ROUND_HALF_UP).toPlainString() + "MB"
+            return result2.setScale(2, RoundingMode.HALF_UP).toPlainString() + "MB"
         }
         val teraBytes = gigaByte / 1024
         if (teraBytes < 1) {
             val result3 = BigDecimal(java.lang.Double.toString(gigaByte))
-            return result3.setScale(2, BigDecimal.ROUND_HALF_UP).toPlainString() + "GB"
+            return result3.setScale(2, RoundingMode.HALF_UP).toPlainString() + "GB"
         }
         val result4 = BigDecimal(teraBytes)
-        return result4.setScale(2, BigDecimal.ROUND_HALF_UP).toPlainString() + "TB"
+        return result4.setScale(2, RoundingMode.HALF_UP).toPlainString() + "TB"
     }
+}
+
+internal fun imageCacheRoots(internal: File, external: File?): List<File> = listOfNotNull(
+    File(internal, ImageCacheUtil.DEFAULT_DISK_CACHE_DIR),
+    external?.let { File(it, ImageCacheUtil.DEFAULT_DISK_CACHE_DIR) },
+    File(internal, ".shareTemp"),
+).distinct()
+
+// The old image cache and temporary shares have their own directories. Leave parent
+// directories, unrelated files, and the targets of symlinks untouched.
+private fun File.isLink() = File(parentFile!!.canonicalFile, name) != canonicalFile
+
+private fun File.children() = listFiles() ?: throw java.io.IOException("Cannot read cache directory")
+
+internal fun imageDirectoryBytes(roots: List<File>): Long = roots.sumOf {
+    when {
+        it.isLink() -> 0L
+        it.isDirectory -> imageDirectoryBytes(it.children().toList())
+        else -> it.length()
+    }
+}
+
+internal fun clearImageDirectories(roots: List<File>): Boolean {
+    fun clear(directory: File): Boolean {
+        var ok = true
+        for (file in directory.children()) {
+            if (!file.isLink() && file.isDirectory && !clear(file)) ok = false
+            if (!file.delete() && file.exists()) ok = false
+        }
+        return ok
+    }
+    var ok = true
+    for (root in roots) {
+        if (root.exists() && (root.isLink() || !root.isDirectory || !clear(root))) ok = false
+    }
+    return ok
 }

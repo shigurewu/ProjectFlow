@@ -22,9 +22,10 @@ internal object ImHistoryApi {
 
     suspend fun fetch(owner: String, peer: Long, before: Long): ImHistoryPage {
         check(PrivateMessaging.enabled && PrivateMessaging.historyEnabled) { "历史同步暂未开放" }
-        val account = AccountUtil.currentAccount?.takeIf { it.uid == owner && it.bduss.isNotBlank() }
+        val account = AccountUtil.currentAccount?.takeIf { it.uid == owner }
             ?: throw CancellationException("账号已切换或退出")
-        val credential = account.bduss
+        val credential = account.bduss.takeIf { it.isNotBlank() }
+            ?: throw IOException("当前登录状态无法读取服务端历史，本地消息仍可查看")
         val request = buildImHistoryRequest(owner, peer, before, ClientUtils.clientId.orEmpty(), credential)
         val json = suspendCancellableCoroutine<String> { continuation ->
             val call = client.newCall(request)

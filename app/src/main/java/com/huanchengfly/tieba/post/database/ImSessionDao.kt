@@ -17,6 +17,9 @@ interface ImSessionDao {
     @Query("SELECT * FROM im_session WHERE uid = :uid AND peerUid = :peerUid LIMIT 1")
     suspend fun getByPeerUid(uid: String, peerUid: Long): ImSession?
 
+    @Query("SELECT * FROM im_session WHERE uid = :uid AND peerUid = :peerUid LIMIT 1")
+    fun observePeer(uid: String, peerUid: Long): Flow<ImSession?>
+
     @Query("SELECT SUM(unreadCount) FROM im_session WHERE uid = :uid")
     fun getUnreadCountFlow(uid: String): Flow<Int?>
 
@@ -29,7 +32,7 @@ interface ImSessionDao {
     @Query("UPDATE im_session SET unreadCount = 0 WHERE uid = :uid AND peerUid = :peerUid")
     suspend fun clearUnread(uid: String, peerUid: Long)
 
-    @Query("UPDATE im_session SET unreadCount = (SELECT COUNT(*) FROM im_message WHERE uid = :uid AND peerUid = :peerUid AND isMine = 0 AND msgId > :msgId) WHERE uid = :uid AND peerUid = :peerUid")
+    @Query("UPDATE im_session SET unreadCount = MIN(unreadCount, (SELECT COUNT(*) FROM im_message WHERE uid = :uid AND peerUid = :peerUid AND isMine = 0 AND msgId > :msgId)) WHERE uid = :uid AND peerUid = :peerUid")
     suspend fun clearUnreadThrough(uid: String, peerUid: Long, msgId: Long)
 
     @Query("UPDATE im_session SET peerReadMsgId = MAX(peerReadMsgId, :msgId) WHERE uid = :uid AND peerUid = :peerUid")

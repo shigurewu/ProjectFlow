@@ -18,6 +18,8 @@ import com.huanchengfly.tieba.post.arch.UiIntent
 import com.huanchengfly.tieba.post.arch.UiState
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.models.database.SearchPostHistory
+import com.huanchengfly.tieba.post.ui.page.mergePage
+import com.huanchengfly.tieba.post.ui.page.pageSessions
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -44,7 +46,7 @@ class ForumSearchPostViewModel @Inject constructor() :
     override fun createInitialState(): ForumSearchPostUiState = ForumSearchPostUiState()
 
     override fun createPartialChangeProducer(): PartialChangeProducer<ForumSearchPostUiIntent, ForumSearchPostPartialChange, ForumSearchPostUiState> =
-        ForumSearchPostPartialChangeProducer(localDataOwner(AccountUtil.currentAccount?.uid))
+        ForumSearchPostPartialChangeProducer(localDataOwner(AccountUtil.currentAccount?.uid)) { uiState.value }
 
     override fun dispatchEvent(partialChange: ForumSearchPostPartialChange): UiEvent? =
         when (partialChange) {
@@ -69,7 +71,10 @@ class ForumSearchPostViewModel @Inject constructor() :
             else -> null
         }
 
-    private class ForumSearchPostPartialChangeProducer(private val owner: String) :
+    private class ForumSearchPostPartialChangeProducer(
+        private val owner: String,
+        private val state: () -> ForumSearchPostUiState,
+    ) :
         PartialChangeProducer<ForumSearchPostUiIntent, ForumSearchPostPartialChange, ForumSearchPostUiState> {
         @OptIn(ExperimentalCoroutinesApi::class)
         override fun toPartialChangeFlow(intentFlow: Flow<ForumSearchPostUiIntent>): Flow<ForumSearchPostPartialChange> =
@@ -77,9 +82,14 @@ class ForumSearchPostViewModel @Inject constructor() :
                 intentFlow.filterIsInstance<ForumSearchPostUiIntent.Init>()
                     .flatMapConcat { produceInitPartialChange() },
                 intentFlow.filterIsInstance<ForumSearchPostUiIntent.Refresh>()
-                    .flatMapConcat { it.producePartialChange() },
-                intentFlow.filterIsInstance<ForumSearchPostUiIntent.LoadMore>()
-                    .flatMapConcat { it.producePartialChange() },
+                    .filter { it.keyword.isNotBlank() }
+                    .map { it.copy(keyword = it.keyword.trim()) }
+                    .pageSessions(
+                        appends = intentFlow.filterIsInstance<ForumSearchPostUiIntent.LoadMore>(),
+                        refresh = { it.producePartialChange() },
+                        canAppend = { state().accepts(it.keyword, it.sortType, it.filterType, it.page + 1, it.generation) },
+                        append = { it.producePartialChange() },
+                    ),
                 intentFlow.filterIsInstance<ForumSearchPostUiIntent.DeleteHistory>()
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<ForumSearchPostUiIntent.ClearHistory>()
@@ -96,8 +106,7 @@ class ForumSearchPostViewModel @Inject constructor() :
 
         @OptIn(ExperimentalCoroutinesApi::class)
         private fun ForumSearchPostUiIntent.Refresh.producePartialChange(): Flow<ForumSearchPostPartialChange.Refresh> =
-            flowOf(keyword.trim())
-                .filter { it.isNotBlank() }
+            flowOf(keyword)
                 .onEach {
                     DatabaseUtil.saveSearchPostHistory(owner, it, forumName)
                 }
@@ -138,12 +147,13 @@ class ForumSearchPostViewModel @Inject constructor() :
                         data = postList,
                         hasMore = it.data.hasMore == 1,
                         page = page + 1,
+                        generation = generation,
                         sortType = sortType,
                         filterType = filterType,
                     )
                 }
-                .onStart { emit(ForumSearchPostPartialChange.LoadMore.Start) }
-                .catch { emit(ForumSearchPostPartialChange.LoadMore.Failure(it)) }
+                .onStart { emit(ForumSearchPostPartialChange.LoadMore.Start(generation, page + 1)) }
+                .catch { emit(ForumSearchPostPartialChange.LoadMore.Failure(it, generation, page + 1)) }
 
         private fun ForumSearchPostUiIntent.DeleteHistory.producePartialChange(): Flow<ForumSearchPostPartialChange.DeleteHistory> =
             flow<ForumSearchPostPartialChange.DeleteHistory> {
@@ -181,6 +191,7 @@ sealed interface ForumSearchPostUiIntent : UiIntent {
         val page: Int,
         val sortType: Int,
         val filterType: Int,
+        val generation: Long,
     ) : ForumSearchPostUiIntent
 
     data class DeleteHistory(val id: Long) : ForumSearchPostUiIntent
@@ -218,10 +229,17 @@ sealed interface ForumSearchPostPartialChange : PartialChange<ForumSearchPostUiS
                         forumName = forumName
                     ))
                         .sortedByDescending { it.timestamp }
+                    val sameQuery = oldState.keyword == keyword && oldState.sortType == sortType &&
+                        oldState.filterType == filterType
                     oldState.copy(
+                        generation = oldState.generation + 1,
                         isRefreshing = true,
                         isLoadingMore = false,
                         error = null,
+                        appendError = null,
+                        data = if (sameQuery) oldState.data else persistentListOf(),
+                        currentPage = 1,
+                        hasMore = false,
                         searchHistories = newSearchHistories.toImmutableList(),
                         keyword = keyword,
                         sortType = sortType,
@@ -234,9 +252,10 @@ sealed interface ForumSearchPostPartialChange : PartialChange<ForumSearchPostUiS
                     isLoadingMore = false,
                     error = null,
                     currentPage = 1,
-                    hasMore = hasMore,
+                    hasMore = hasMore && data.isNotEmpty(),
                     keyword = keyword,
-                    data = data,
+                    data = data.distinctBy { it.resultKey() }.toImmutableList(),
+                    appendError = null,
                     sortType = sortType,
                     filterType = filterType,
                 )
@@ -269,43 +288,44 @@ sealed interface ForumSearchPostPartialChange : PartialChange<ForumSearchPostUiS
     }
 
     sealed class LoadMore : ForumSearchPostPartialChange {
-        override fun reduce(oldState: ForumSearchPostUiState): ForumSearchPostUiState =
-            when (this) {
-                is Start -> oldState.copy(
-                    isRefreshing = false,
-                    isLoadingMore = true,
-                    error = null,
-                )
+        abstract val generation: Long
+        abstract val page: Int
 
-                is Success -> oldState.copy(
-                    isRefreshing = false,
-                    isLoadingMore = false,
-                    error = null,
-                    currentPage = page,
-                    hasMore = hasMore,
-                    data = (oldState.data + data).toImmutableList(),
-                )
-
-                is Failure -> oldState.copy(
-                    isRefreshing = false,
-                    isLoadingMore = false,
-                    error = error.wrapImmutable()
-                )
+        override fun reduce(oldState: ForumSearchPostUiState): ForumSearchPostUiState {
+            if (!oldState.canRequestPage(page, generation)) return oldState
+            return when (this) {
+                is Start -> oldState.copy(isLoadingMore = true, appendError = null)
+                is Failure -> oldState.copy(isLoadingMore = false, appendError = error)
+                is Success -> {
+                    if (!oldState.accepts(keyword, sortType, filterType, page, generation)) return oldState
+                    val rows = oldState.data.mergePage(data) { it.resultKey() }
+                    oldState.copy(
+                        isLoadingMore = false,
+                        appendError = null,
+                        currentPage = page,
+                        hasMore = hasMore && rows.size > oldState.data.size,
+                        data = rows.toImmutableList(),
+                    )
+                }
             }
+        }
 
-        data object Start : LoadMore()
+        data class Start(override val generation: Long, override val page: Int) : LoadMore()
 
         data class Success(
             val keyword: String,
             val data: ImmutableList<SearchThreadBean.ThreadInfoBean>,
             val hasMore: Boolean,
-            val page: Int,
+            override val page: Int,
             val sortType: Int,
             val filterType: Int,
+            override val generation: Long = 0,
         ) : LoadMore()
 
         data class Failure(
             val error: Throwable,
+            override val generation: Long,
+            override val page: Int,
         ) : LoadMore()
     }
 
@@ -356,7 +376,18 @@ data class ForumSearchPostUiState(
     val data: ImmutableList<SearchThreadBean.ThreadInfoBean> = persistentListOf(),
     val sortType: Int = ForumSearchPostSortType.NEWEST,
     val filterType: Int = ForumSearchPostFilterType.ALL,
-) : UiState
+    val generation: Long = 0,
+    val appendError: Throwable? = null,
+) : UiState {
+    internal fun canRequestPage(page: Int, generation: Long): Boolean =
+        hasMore && !isRefreshing && page == currentPage + 1 && generation == this.generation
+
+    internal fun accepts(keyword: String, sort: Int, filter: Int, page: Int, generation: Long): Boolean =
+        canRequestPage(page, generation) && keyword == this.keyword && sort == sortType && filter == filterType
+}
+
+// A forum search may match multiple replies and sub-replies to the same thread.
+private fun SearchThreadBean.ThreadInfoBean.resultKey() = Triple(tid, pid, cid)
 
 object ForumSearchPostSortType {
     const val NEWEST = 1

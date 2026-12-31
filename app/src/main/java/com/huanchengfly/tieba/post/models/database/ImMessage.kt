@@ -11,7 +11,11 @@ import androidx.room.PrimaryKey
 @Immutable
 @Entity(
     tableName = "im_message",
-    indices = [Index(value = ["uid", "peerUid", "msgId"], unique = true)],
+    indices = [
+        Index(value = ["uid", "peerUid", "msgId"], unique = true),
+        Index(value = ["uid", "peerUid", "createTime", "msgId"]),
+        Index(value = ["uid", "peerUid", "id"]),
+    ],
 )
 data class ImMessage(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,

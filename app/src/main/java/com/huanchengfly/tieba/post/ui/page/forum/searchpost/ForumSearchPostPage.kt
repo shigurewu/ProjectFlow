@@ -47,7 +47,7 @@ import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,7 +58,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -67,7 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
 import com.huanchengfly.tieba.post.R
-import com.huanchengfly.tieba.post.arch.collectPartialAsState
+import com.huanchengfly.tieba.post.ui.page.PageRetryNotice
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.models.database.SearchPostHistory
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
@@ -93,7 +92,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
@@ -237,58 +235,12 @@ private fun ForumSearchPostPageContent(
     navigator: DestinationsNavigator,
     viewModel: ForumSearchPostViewModel,
 ) {
-    val context = LocalContext.current
-    val currentKeyword by viewModel.uiState.collectPartialAsState(
-        prop1 = ForumSearchPostUiState::keyword,
-        initial = ""
-    )
-    val error by viewModel.uiState.collectPartialAsState(
-        prop1 = ForumSearchPostUiState::error,
-        initial = null
-    )
-    val data by viewModel.uiState.collectPartialAsState(
-        prop1 = ForumSearchPostUiState::data,
-        initial = persistentListOf()
-    )
-    val isRefreshing by viewModel.uiState.collectPartialAsState(
-        prop1 = ForumSearchPostUiState::isRefreshing,
-        initial = true
-    )
-    val isLoadingMore by viewModel.uiState.collectPartialAsState(
-        prop1 = ForumSearchPostUiState::isLoadingMore,
-        initial = false
-    )
-    val currentSortType by viewModel.uiState.collectPartialAsState(
-        prop1 = ForumSearchPostUiState::sortType,
-        initial = ForumSearchPostSortType.NEWEST
-    )
-    val currentFilterType by viewModel.uiState.collectPartialAsState(
-        prop1 = ForumSearchPostUiState::filterType,
-        initial = ForumSearchPostFilterType.ALL
-    )
-    val currentPage by viewModel.uiState.collectPartialAsState(
-        prop1 = ForumSearchPostUiState::currentPage,
-        initial = 1
-    )
-    val hasMore by viewModel.uiState.collectPartialAsState(
-        prop1 = ForumSearchPostUiState::hasMore,
-        initial = true
-    )
-    val searchHistories by viewModel.uiState.collectPartialAsState(
-        prop1 = ForumSearchPostUiState::searchHistories,
-        initial = persistentListOf()
-    )
-
-    val isEmpty by remember {
-        derivedStateOf { data.isEmpty() }
-    }
-    val isError by remember {
-        derivedStateOf { error != null }
-    }
-    val isKeywordEmpty by remember {
-        derivedStateOf { currentKeyword.isEmpty() }
-    }
-    var inputKeyword by remember { mutableStateOf("") }
+    // Collect once so one request always uses a consistent query, sort, filter and page.
+    val ui by viewModel.uiState.collectAsState()
+    val currentKeyword = ui.keyword
+    val currentSortType = ui.sortType
+    val currentFilterType = ui.filterType
+    var inputKeyword by remember { mutableStateOf(currentKeyword) }
 
     LaunchedEffect(currentKeyword) {
         if (currentKeyword.isNotEmpty() && currentKeyword != inputKeyword) {
@@ -308,26 +260,32 @@ private fun ForumSearchPostPageContent(
         )
     }
 
+    fun loadMore() {
+        if (ui.isRefreshing || ui.isLoadingMore || !ui.hasMore) return
+        viewModel.send(
+            ForumSearchPostUiIntent.LoadMore(
+                currentKeyword, forumName, forumId, ui.currentPage,
+                currentSortType, currentFilterType, ui.generation,
+            )
+        )
+    }
+
     val pullRefreshState = rememberPullRefreshState(
-        refreshing = isRefreshing,
+        refreshing = ui.isRefreshing,
         onRefresh = ::refresh
     )
-    val lazyListState = rememberLazyListState()
+    val lazyListState = key(currentKeyword, currentSortType, currentFilterType) { rememberLazyListState() }
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    val sortTypeMapping = remember {
-        mapOf(
-            ForumSearchPostSortType.NEWEST to context.getString(R.string.title_search_post_sort_by_time),
-            ForumSearchPostSortType.RELATIVE to context.getString(R.string.title_search_post_sort_by_relevant),
-        )
-    }
-    val filterTypeMapping = remember {
-        mapOf(
-            ForumSearchPostFilterType.ALL to context.getString(R.string.title_search_filter_all),
-            ForumSearchPostFilterType.ONLY_THREAD to context.getString(R.string.title_search_filter_only_thread),
-        )
-    }
+    val sortTypeMapping = mapOf(
+        ForumSearchPostSortType.NEWEST to stringResource(R.string.title_search_post_sort_by_time),
+        ForumSearchPostSortType.RELATIVE to stringResource(R.string.title_search_post_sort_by_relevant),
+    )
+    val filterTypeMapping = mapOf(
+        ForumSearchPostFilterType.ALL to stringResource(R.string.title_search_filter_all),
+        ForumSearchPostFilterType.ONLY_THREAD to stringResource(R.string.title_search_filter_only_thread),
+    )
     var expanded by remember { mutableStateOf(false) }
 
     MyScaffold(
@@ -381,43 +339,39 @@ private fun ForumSearchPostPageContent(
                 .padding(paddingValues)
         ) {
             ProvideNavigator(navigator = navigator) {
-                if (!isKeywordEmpty) {
+                if (currentKeyword.isNotEmpty()) {
+                    if (ui.data.isNotEmpty()) {
+                        PageRetryNotice(ui.appendError ?: ui.error?.item) {
+                            if (ui.appendError != null) loadMore() else refresh()
+                        }
+                    }
                     StateScreen(
                         modifier = Modifier.fillMaxSize(),
-                        isEmpty = isEmpty,
-                        isError = isError,
-                        isLoading = isRefreshing,
+                        isEmpty = ui.data.isEmpty(),
+                        isError = ui.error != null,
+                        isLoading = ui.isRefreshing,
                         onReload = ::refresh,
                         errorScreen = {
-                            error?.item?.let {
+                            ui.error?.item?.let {
                                 ErrorScreen(error = it)
                             }
                         }
                     ) {
-                        FlowRefreshBox(pullRefreshState, isRefreshing,
+                        FlowRefreshBox(pullRefreshState, ui.isRefreshing,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .pullRefresh(pullRefreshState)
                         ) {
                             LoadMoreLayout(
-                                isLoading = isLoadingMore,
-                                onLoadMore = {
-                                    viewModel.send(
-                                        ForumSearchPostUiIntent.LoadMore(
-                                            currentKeyword,
-                                            forumName,
-                                            forumId,
-                                            currentPage,
-                                            currentSortType,
-                                            currentFilterType
-                                        )
-                                    )
-                                },
-                                loadEnd = !hasMore,
+                                isLoading = ui.isLoadingMore,
+                                onLoadMore = ::loadMore,
+                                enableLoadMore = !ui.isRefreshing && !ui.isLoadingMore,
+                                preloadCount = if (ui.appendError == null) 3 else 0,
+                                loadEnd = !ui.hasMore,
                                 lazyListState = lazyListState,
                             ) {
                                 SearchThreadList(
-                                    data = data,
+                                    data = ui.data,
                                     lazyListState = lazyListState,
                                     onItemClick = {
                                         if (it.postInfo != null) {
@@ -597,7 +551,7 @@ private fun ForumSearchPostPageContent(
                 } else {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState(), flingBehavior = platformFling())) {
                         SearchHistoryList(
-                            searchHistories = searchHistories,
+                            searchHistories = ui.searchHistories,
                             onSearchHistoryClick = {
                                 viewModel.send(
                                     ForumSearchPostUiIntent.Refresh(

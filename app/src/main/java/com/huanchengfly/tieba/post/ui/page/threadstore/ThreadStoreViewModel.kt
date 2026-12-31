@@ -14,6 +14,8 @@ import com.huanchengfly.tieba.post.arch.UiEvent
 import com.huanchengfly.tieba.post.arch.UiIntent
 import com.huanchengfly.tieba.post.arch.UiState
 import com.huanchengfly.tieba.post.arch.wrapImmutable
+import com.huanchengfly.tieba.post.ui.page.mergePage
+import com.huanchengfly.tieba.post.ui.page.pageSessions
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +27,8 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import javax.inject.Inject
 
+private const val FAVORITES_PAGE_SIZE = 20
+
 @Stable
 @HiltViewModel
 class ThreadStoreViewModel @Inject constructor() :
@@ -32,7 +36,7 @@ class ThreadStoreViewModel @Inject constructor() :
     override fun createInitialState(): ThreadStoreUiState = ThreadStoreUiState()
 
     override fun createPartialChangeProducer(): PartialChangeProducer<ThreadStoreUiIntent, ThreadStorePartialChange, ThreadStoreUiState> =
-        ThreadStorePartialChangeProducer
+        ThreadStorePartialChangeProducer { uiState.value }
 
     override fun dispatchEvent(partialChange: ThreadStorePartialChange): UiEvent? {
         return when (partialChange) {
@@ -46,22 +50,25 @@ class ThreadStoreViewModel @Inject constructor() :
         }
     }
 
-    private object ThreadStorePartialChangeProducer :
+    private class ThreadStorePartialChangeProducer(private val state: () -> ThreadStoreUiState) :
         PartialChangeProducer<ThreadStoreUiIntent, ThreadStorePartialChange, ThreadStoreUiState> {
         @OptIn(ExperimentalCoroutinesApi::class)
         override fun toPartialChangeFlow(intentFlow: Flow<ThreadStoreUiIntent>): Flow<ThreadStorePartialChange> =
             merge(
                 intentFlow.filterIsInstance<ThreadStoreUiIntent.Refresh>()
-                    .flatMapConcat { produceRefreshPartialChange() },
-                intentFlow.filterIsInstance<ThreadStoreUiIntent.LoadMore>()
-                    .flatMapConcat { it.producePartialChange() },
+                    .pageSessions(
+                        appends = intentFlow.filterIsInstance<ThreadStoreUiIntent.LoadMore>(),
+                        refresh = { produceRefreshPartialChange() },
+                        canAppend = { state().accepts(it.page, it.generation) },
+                        append = { it.producePartialChange() },
+                    ),
                 intentFlow.filterIsInstance<ThreadStoreUiIntent.Delete>()
                     .flatMapConcat { it.producePartialChange() },
             )
 
         private fun produceRefreshPartialChange() =
             TiebaApi.getInstance()
-                .threadStoreFlow()
+                .threadStoreFlow(pageSize = FAVORITES_PAGE_SIZE)
                 .map {
                     if (it.storeThread != null) ThreadStorePartialChange.Refresh.Success(
                         it.storeThread,
@@ -74,17 +81,18 @@ class ThreadStoreViewModel @Inject constructor() :
 
         private fun ThreadStoreUiIntent.LoadMore.producePartialChange() =
             TiebaApi.getInstance()
-                .threadStoreFlow(page)
+                .threadStoreFlow(page, FAVORITES_PAGE_SIZE)
                 .map {
                     if (it.storeThread != null) ThreadStorePartialChange.LoadMore.Success(
                         it.storeThread,
                         it.storeThread.isNotEmpty(),
-                        page
+                        page,
+                        generation,
                     )
-                    else ThreadStorePartialChange.LoadMore.Failure(NullPointerException("未知错误"))
+                    else ThreadStorePartialChange.LoadMore.Failure(NullPointerException("未知错误"), generation, page)
                 }
-                .onStart { emit(ThreadStorePartialChange.LoadMore.Start) }
-                .catch { emit(ThreadStorePartialChange.LoadMore.Failure(it)) }
+                .onStart { emit(ThreadStorePartialChange.LoadMore.Start(page, generation)) }
+                .catch { emit(ThreadStorePartialChange.LoadMore.Failure(it, generation, page)) }
 
         private fun ThreadStoreUiIntent.Delete.producePartialChange() =
             TiebaApi.getInstance()
@@ -99,7 +107,7 @@ class ThreadStoreViewModel @Inject constructor() :
 sealed interface ThreadStoreUiIntent : UiIntent {
     object Refresh : ThreadStoreUiIntent
 
-    data class LoadMore(val page: Int) : ThreadStoreUiIntent
+    data class LoadMore(val page: Int, val generation: Long) : ThreadStoreUiIntent
 
     data class Delete(val threadId: String) : ThreadStoreUiIntent
 }
@@ -108,14 +116,18 @@ sealed interface ThreadStorePartialChange : PartialChange<ThreadStoreUiState> {
     sealed class Refresh : ThreadStorePartialChange {
         override fun reduce(oldState: ThreadStoreUiState): ThreadStoreUiState = when (this) {
             is Failure -> oldState.copy(isRefreshing = false, error = wrapImmutable(error))
-            Start -> oldState.copy(isRefreshing = true)
-            is Success -> oldState.copy(
-                isRefreshing = false,
-                data = data,
-                currentPage = 0,
-                hasMore = hasMore,
-                error = null
+            Start -> oldState.copy(
+                isRefreshing = true, isLoadingMore = false, error = null, appendError = null,
+                generation = oldState.generation + 1, removed = emptySet(),
             )
+            is Success -> {
+                val rows = data.filterNot { it.threadId in oldState.removed }.associateBy { it.threadId }.values.toList()
+                oldState.copy(
+                    isRefreshing = false, isLoadingMore = false, data = rows,
+                    currentPage = if (oldState.removed.isEmpty()) 0 else rows.size / FAVORITES_PAGE_SIZE - 1,
+                    hasMore = hasMore && rows.isNotEmpty(), error = null, appendError = null,
+                )
+            }
         }
 
         object Start : Refresh()
@@ -132,33 +144,55 @@ sealed interface ThreadStorePartialChange : PartialChange<ThreadStoreUiState> {
 
     sealed class LoadMore : ThreadStorePartialChange {
         override fun reduce(oldState: ThreadStoreUiState): ThreadStoreUiState = when (this) {
-            is Failure -> oldState.copy(isLoadingMore = false)
-            Start -> oldState.copy(isLoadingMore = true)
-            is Success -> oldState.copy(
-                isLoadingMore = false,
-                data = oldState.data + data,
-                currentPage = currentPage,
-                hasMore = hasMore
+            is Failure -> if (!oldState.accepts(page, generation)) oldState else oldState.copy(
+                isLoadingMore = false, appendError = error,
             )
+            is Start -> if (!oldState.accepts(page, generation)) oldState else oldState.copy(
+                isLoadingMore = true, appendError = null, error = null,
+            )
+            is Success -> {
+                if (!oldState.accepts(currentPage, generation)) oldState
+                else {
+                    val rows = oldState.data.mergePage(data.filterNot { it.threadId in oldState.removed }) { it.threadId }
+                    oldState.copy(
+                        isLoadingMore = false,
+                        data = rows,
+                        currentPage = currentPage,
+                        hasMore = hasMore && rows.size > oldState.data.size,
+                        appendError = null,
+                    )
+                }
+            }
         }
 
-        object Start : LoadMore()
+        data class Start(val page: Int, val generation: Long) : LoadMore()
 
         data class Success(
             val data: List<ThreadStoreBean.ThreadStoreInfo>,
             val hasMore: Boolean,
-            val currentPage: Int
+            val currentPage: Int,
+            val generation: Long = 0,
         ) : LoadMore()
 
-        data class Failure(
-            val error: Throwable
-        ) : LoadMore()
+        data class Failure(val error: Throwable, val generation: Long, val page: Int) : LoadMore()
     }
 
     sealed class Delete : ThreadStorePartialChange {
         override fun reduce(oldState: ThreadStoreUiState): ThreadStoreUiState = when (this) {
             is Failure -> oldState
-            is Success -> oldState.copy(data = oldState.data.filterNot { it.threadId == threadId })
+            is Success -> {
+                val remaining = oldState.data.filterNot { it.threadId == threadId }
+                // The server uses page * 20 as an offset. Reload the partial page
+                // after deletion so the row that just crossed its boundary isn't skipped.
+                oldState.copy(
+                    data = remaining,
+                    currentPage = minOf(oldState.currentPage, remaining.size / FAVORITES_PAGE_SIZE - 1),
+                    generation = oldState.generation + 1,
+                    isLoadingMore = false,
+                    appendError = null,
+                    removed = oldState.removed + threadId,
+                )
+            }
         }
 
         data class Success(
@@ -174,11 +208,17 @@ sealed interface ThreadStorePartialChange : PartialChange<ThreadStoreUiState> {
 data class ThreadStoreUiState(
     val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
-    val hasMore: Boolean = true,
-    val currentPage: Int = 1,
+    val hasMore: Boolean = false,
+    val currentPage: Int = 0,
     val data: List<ThreadStoreBean.ThreadStoreInfo> = emptyList(),
-    val error: ImmutableHolder<Throwable>? = null
-) : UiState
+    val error: ImmutableHolder<Throwable>? = null,
+    val appendError: Throwable? = null,
+    val generation: Long = 0,
+    val removed: Set<String> = emptySet(),
+) : UiState {
+    internal fun accepts(page: Int, generation: Long) =
+        hasMore && !isRefreshing && page == currentPage + 1 && generation == this.generation
+}
 
 sealed interface ThreadStoreUiEvent : UiEvent {
     sealed interface Delete : ThreadStoreUiEvent {

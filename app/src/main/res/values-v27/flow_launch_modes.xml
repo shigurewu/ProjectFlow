@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.Splash.LightBars" parent="Theme.Splash">
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

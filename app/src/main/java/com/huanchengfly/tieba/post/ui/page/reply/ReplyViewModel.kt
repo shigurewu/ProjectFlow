@@ -1,335 +1,156 @@
 package com.huanchengfly.tieba.post.ui.page.reply
 
-import android.net.Uri
-import android.util.Log
-import androidx.compose.runtime.Stable
+import android.database.SQLException
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.UploadPictureResultBean
-import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostResponse
-import com.huanchengfly.tieba.post.api.models.protos.addThread.AddThreadResponse
 import com.huanchengfly.tieba.post.api.retrofit.exception.TiebaUnknownException
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorCode
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
-import com.huanchengfly.tieba.post.arch.BaseViewModel
-import com.huanchengfly.tieba.post.arch.CommonUiEvent
-import com.huanchengfly.tieba.post.arch.PartialChange
-import com.huanchengfly.tieba.post.arch.PartialChangeProducer
-import com.huanchengfly.tieba.post.arch.UiEvent
-import com.huanchengfly.tieba.post.arch.UiIntent
-import com.huanchengfly.tieba.post.arch.UiState
 import com.huanchengfly.tieba.post.components.ImageUploader
 import com.huanchengfly.tieba.post.repository.AddPostRepository
-import com.huanchengfly.tieba.post.utils.FileUtil
+import com.huanchengfly.tieba.post.utils.AccountUtil
+import com.huanchengfly.tieba.post.utils.DatabaseUtil
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.filterIsInstance
-import kotlinx.coroutines.flow.flatMapConcat
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
+import java.io.File
 import javax.inject.Inject
 
-enum class ReplyPanelType {
-    NONE,
-    EMOJI,
-    IMAGE,
-    VOICE
-}
+internal enum class ReplyPanelType { NONE, EMOJI, IMAGE }
 
-enum class ReplyType {
-    NONE, //回贴
-    TOPIC_THREAD, //发主题贴
-}
+internal data class ReplyResult(val message: String, val closeEditor: String? = null)
 
-
-@Stable
 @HiltViewModel
-class ReplyViewModel @Inject constructor() :
-    BaseViewModel<ReplyUiIntent, ReplyPartialChange, ReplyUiState, ReplyUiEvent>() {
-    override fun createInitialState() = ReplyUiState()
+class ReplyViewModel @Inject constructor() : ViewModel() {
+    internal var draft by mutableStateOf(ReplyDraft())
+        private set
+    internal var sending by mutableStateOf(false)
+        private set
+    internal var result by mutableStateOf<ReplyResult?>(null)
+        private set
+    private var revision = 0L
 
-    override fun createPartialChangeProducer(): PartialChangeProducer<ReplyUiIntent, ReplyPartialChange, ReplyUiState> =
-        ReplyPartialChangeProducer
-
-    override fun dispatchEvent(partialChange: ReplyPartialChange): UiEvent? = when (partialChange) {
-        is ReplyPartialChange.Send.Success  -> ReplyUiEvent.ReplySuccess(
-            partialChange.threadId,
-            partialChange.postId,
-            partialChange.expInc
-        )
-
-        is ReplyPartialChange.UploadImages.Success -> ReplyUiEvent.UploadSuccess(partialChange.resultList)
-
-        is ReplyPartialChange.Send.Failure -> CommonUiEvent.Toast(
-            App.INSTANCE.getString(
-                R.string.toast_reply_failed,
-                partialChange.errorCode,
-                partialChange.errorMessage
-            )
-        )
-
-        is ReplyPartialChange.UploadImages.Failure -> CommonUiEvent.Toast(
-            App.INSTANCE.getString(
-                R.string.toast_upload_image_failed,
-                partialChange.errorMessage
-            )
-        )
-
-        else -> null
-    }
-
-    private object ReplyPartialChangeProducer :
-        PartialChangeProducer<ReplyUiIntent, ReplyPartialChange, ReplyUiState> {
-        @OptIn(ExperimentalCoroutinesApi::class)
-        override fun toPartialChangeFlow(intentFlow: Flow<ReplyUiIntent>): Flow<ReplyPartialChange> =
-            merge(
-                intentFlow.filterIsInstance<ReplyUiIntent.UploadImages>()
-                    .flatMapConcat { it.producePartialChange() },
-                intentFlow.filterIsInstance<ReplyUiIntent.Send>()
-                    .flatMapConcat { it.producePartialChange() },
-                intentFlow.filterIsInstance<ReplyUiIntent.SwitchPanel>()
-                    .flatMapConcat { it.producePartialChange() },
-                intentFlow.filterIsInstance<ReplyUiIntent.AddImage>()
-                    .flatMapConcat { it.producePartialChange() },
-                intentFlow.filterIsInstance<ReplyUiIntent.RemoveImage>()
-                    .flatMapConcat { it.producePartialChange() },
-                intentFlow.filterIsInstance<ReplyUiIntent.ToggleIsOriginImage>()
-                    .flatMapConcat { it.producePartialChange() },
-                intentFlow.filterIsInstance<ReplyUiIntent.SwitchReplyType>()
-                    .flatMapConcat { it.producePartialChange() },
-            )
-
-        private fun ReplyUiIntent.Send.producePartialChange(): Flow<ReplyPartialChange.Send> {
-            if (forumId != 0L && threadId == 0L ) {
-                val threadTitle = title.orEmpty()
-                return AddPostRepository
-                    .addThread(
-                        content,
-                        forumId,
-                        forumName,
-                        title = threadTitle,
-                        isHide = isHide,
-                        isTitle = if (threadTitle.isBlank()) 1 else 0,
-                    )
-                    .map<AddThreadResponse, ReplyPartialChange.Send> {
-                        if (it.data_ == null) throw TiebaUnknownException
-                        ReplyPartialChange.Send.Success(
-                            threadId = it.data_.tid,
-                            postId = it.data_.pid,
-                            expInc = it.data_.exp?.inc.orEmpty()
-                        )
-                    }
-                    .onStart { emit(ReplyPartialChange.Send.Start) }
-                    .catch {
-                        Log.i("ReplyViewModel", "failure: ${it.message}")
-                        it.printStackTrace()
-                        emit(
-                            ReplyPartialChange.Send.Failure(
-                                it.getErrorCode(),
-                                it.getErrorMessage()
-                            )
-                        )
-                    }
-            }
-            return AddPostRepository
-                .addPost(
-                    content,
-                    forumId,
-                    forumName,
-                    threadId,
-                    tbs,
-                    postId = postId,
-                    subPostId = subPostId,
-                    replyUserId = replyUserId
-                )
-                .map<AddPostResponse, ReplyPartialChange.Send> {
-                    if (it.data_ == null) throw TiebaUnknownException
-                    ReplyPartialChange.Send.Success(
-                        threadId = it.data_.tid,
-                        postId = it.data_.pid,
-                        expInc = it.data_.exp?.inc.orEmpty()
-                    )
-                }
-                .onStart { emit(ReplyPartialChange.Send.Start) }
-                .catch {
-                    Log.i("ReplyViewModel", "failure: ${it.message}")
-                    it.printStackTrace()
-                    emit(ReplyPartialChange.Send.Failure(it.getErrorCode(), it.getErrorMessage()))
-                }
+    /** Hydrate on opening without overwriting input entered while Room was busy. */
+    internal suspend fun restore(key: String) {
+        if (sending || result != null) return
+        val initialRevision = revision
+        val loaded = try {
+            DatabaseUtil.getDraft(key)?.let { ReplyDraft.decode(it.content) } ?: ReplyDraft()
+        } catch (_: SQLException) {
+            null
+        } catch (_: SerializationException) {
+            null
         }
+        if (revision != initialRevision || sending) return
+        if (loaded != null) draft = loaded
+        else result = ReplyResult(App.INSTANCE.getString(R.string.message_reply_draft_load_failed))
+    }
 
-        private fun ReplyUiIntent.UploadImages.producePartialChange() =
-            ImageUploader(forumName)
-                .uploadImages(
-                    imageUris.map {
-                        FileUtil.getRealPathFromUri(
-                            App.INSTANCE,
-                            Uri.parse(it)
-                        )
-                    },
-                    isOriginImage
+    internal fun edit(key: String, change: ReplyDraft.() -> ReplyDraft) {
+        val updated = draft.change()
+        if (updated == draft) return
+        revision++
+        draft = updated
+        DatabaseUtil.updateDraft(key, updated.encode())
+    }
+
+    internal fun consumeResult() {
+        result = null
+    }
+
+    /** Upload and post in a single operation. Rotation must not drop or repeat the send step. */
+    internal fun submit(ownerUid: String?, args: ReplyArgs, editorId: String) {
+        if (sending || result != null || !draft.canSend || ownerUid != AccountUtil.currentAccount?.uid) return
+        val request = ReplySubmission(ownerUid, args, draft)
+        val submittedRevision = revision
+        sending = true
+        viewModelScope.launch {
+            val app = App.INSTANCE
+            var uploading = request.draft.imageUris.isNotEmpty()
+            try {
+                val content = withContext(Dispatchers.IO) { request.uploadAndFormat() }
+                uploading = false
+                val exp = withContext(Dispatchers.IO) { request.post(content) }
+                val unchanged = revision == submittedRevision
+                if (unchanged) {
+                    DatabaseUtil.clearSentDraft(args.draftKey(ownerUid), request.draft.encode())
+                    draft = ReplyDraft()
+                    revision++
+                }
+                result = ReplyResult(
+                    if (exp.isEmpty()) app.getString(R.string.toast_add_thread_success_default)
+                    else app.getString(R.string.toast_reply_success, exp),
+                    closeEditor = editorId.takeIf { unchanged }
                 )
-                .map<List<UploadPictureResultBean>, ReplyPartialChange.UploadImages> {
-                    ReplyPartialChange.UploadImages.Success(it)
-                }
-                .onStart { emit(ReplyPartialChange.UploadImages.Start) }
-                .catch {
-                    it.printStackTrace()
-                    emit(
-                        ReplyPartialChange.UploadImages.Failure(
-                            it.getErrorCode(),
-                            it.getErrorMessage()
-                        )
-                    )
-                }
-
-        private fun ReplyUiIntent.SwitchPanel.producePartialChange() =
-            flowOf(ReplyPartialChange.SwitchPanel(panelType))
-
-
-        private fun ReplyUiIntent.SwitchReplyType.producePartialChange() =
-            flowOf(ReplyPartialChange.SwitchReplyType(replyType))
-
-        private fun ReplyUiIntent.AddImage.producePartialChange() =
-            flowOf(ReplyPartialChange.AddImage(imageUris))
-
-        private fun ReplyUiIntent.RemoveImage.producePartialChange() =
-            flowOf(ReplyPartialChange.RemoveImage(imageIndex))
-
-        private fun ReplyUiIntent.ToggleIsOriginImage.producePartialChange() =
-            flowOf(ReplyPartialChange.ToggleIsOriginImage(isOriginImage))
-    }
-}
-
-sealed interface ReplyUiIntent : UiIntent {
-    data class UploadImages(
-        val forumName: String,
-        val imageUris: List<String>,
-        val isOriginImage: Boolean
-    ) : ReplyUiIntent
-
-    data class Send(
-        val content: String,
-        val forumId: Long,
-        val forumName: String,
-        val threadId: Long,
-        val tbs: String,
-        val title: String? = null,
-        val postId: Long? = null,
-        val subPostId: Long? = null,
-        val replyUserId: Long? = null,
-        val isHide: Int = 1,
-    ) : ReplyUiIntent
-
-
-    data class SwitchPanel(val panelType: ReplyPanelType) : ReplyUiIntent
-
-    data class SwitchReplyType(val replyType: ReplyType) : ReplyUiIntent
-
-    data class AddImage(val imageUris: List<String>) : ReplyUiIntent
-
-    data class RemoveImage(val imageIndex: Int) : ReplyUiIntent
-
-    data class ToggleIsOriginImage(val isOriginImage: Boolean) : ReplyUiIntent
-}
-
-sealed interface ReplyPartialChange : PartialChange<ReplyUiState> {
-    sealed class UploadImages : ReplyPartialChange {
-        override fun reduce(oldState: ReplyUiState): ReplyUiState = when (this) {
-            is Start -> oldState.copy(isUploading = true)
-            is Success -> oldState.copy(
-                isUploading = false,
-                uploadImageResultList = resultList.toImmutableList()
-            )
-
-            is Failure -> oldState.copy(isUploading = false)
-        }
-
-        object Start : UploadImages()
-
-        data class Success(val resultList: List<UploadPictureResultBean>) : UploadImages()
-
-        data class Failure(
-            val errorCode: Int,
-            val errorMessage: String
-        ) : UploadImages()
-    }
-
-    sealed class Send : ReplyPartialChange {
-        override fun reduce(oldState: ReplyUiState): ReplyUiState {
-            return when (this) {
-                is Start -> oldState.copy(isSending = true)
-                is Success -> oldState.copy(isSending = false, replySuccess = true)
-                is Failure -> oldState.copy(isSending = false, replySuccess = false)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                result = ReplyResult(
+                    if (uploading) app.getString(R.string.toast_upload_image_failed, error.getErrorMessage())
+                    else app.getString(R.string.toast_reply_failed, error.getErrorCode(), error.getErrorMessage())
+                )
+            } finally {
+                sending = false
             }
         }
-
-        object Start : Send()
-
-        data class Success(
-            val threadId: String,
-            val postId: String,
-            val expInc: String
-        ) : Send()
-
-        data class Failure(
-            val errorCode: Int,
-            val errorMessage: String
-        ) : Send()
-    }
-
-    data class SwitchPanel(val panelType: ReplyPanelType) : ReplyPartialChange {
-        override fun reduce(oldState: ReplyUiState): ReplyUiState =
-            oldState.copy(replyPanelType = panelType)
-    }
-
-    data class SwitchReplyType(val replyType: ReplyType) : ReplyPartialChange {
-        override fun reduce(oldState: ReplyUiState): ReplyUiState =
-            oldState.copy(replyType = replyType)
-    }
-
-    data class AddImage(val imageUris: List<String>) : ReplyPartialChange {
-        override fun reduce(oldState: ReplyUiState): ReplyUiState =
-            oldState.copy(selectedImageList = appendReplyImages(oldState.selectedImageList, imageUris).toImmutableList())
-    }
-
-    data class RemoveImage(val imageIndex: Int) : ReplyPartialChange {
-        override fun reduce(oldState: ReplyUiState): ReplyUiState =
-            oldState.copy(selectedImageList = removeReplyImage(oldState.selectedImageList, imageIndex).toImmutableList())
-    }
-
-    data class ToggleIsOriginImage(val isOriginImage: Boolean) : ReplyPartialChange {
-        override fun reduce(oldState: ReplyUiState): ReplyUiState =
-            oldState.copy(isOriginImage = isOriginImage)
     }
 }
 
-data class ReplyUiState(
-    val isSending: Boolean = false,
-    val replySuccess: Boolean = false,
-    val replyPanelType: ReplyPanelType = ReplyPanelType.NONE,
-    val replyType: ReplyType = ReplyType.NONE,
-    val isUploading: Boolean = false,
-    val isOriginImage: Boolean = false,
-    val selectedImageList: ImmutableList<String> = persistentListOf(),
-    val uploadImageResultList: ImmutableList<UploadPictureResultBean> = persistentListOf(),
-) : UiState
+private fun ReplySubmission.checkOwner() {
+    check(ownerUid == AccountUtil.currentAccount?.uid) { "账号已切换，请返回原账号继续发送" }
+}
 
-sealed interface ReplyUiEvent : UiEvent {
-    data class UploadSuccess(val resultList: List<UploadPictureResultBean>) : ReplyUiEvent
+private suspend fun ReplySubmission.uploadAndFormat(): String {
+    if (draft.imageUris.isEmpty()) return content(emptyList())
+    val uploader = ImageUploader(args.forumName)
+    val uploaded = draft.imageUris.map { source ->
+        checkOwner()
+        uploader.uploadSelectedImage(source, draft.originalImages)
+    }
+    return content(uploaded)
+}
 
-    data class ReplySuccess(
-        val threadId: String,
-        val postId: String,
-        val expInc: String
-    ) : ReplyUiEvent
+private suspend fun ImageUploader.uploadSelectedImage(source: String, original: Boolean): UploadPictureResultBean {
+    // Picker providers need not expose a filesystem path. Keep only one temporary copy at a time.
+    val app = App.INSTANCE
+    val temp = File.createTempFile("reply-", ".tmp", app.cacheDir)
+    try {
+        val input = app.contentResolver.openInputStream(source.toUri()) ?: error("无法读取图片，请重新选择")
+        input.use { stream -> temp.outputStream().use { stream.copyTo(it) } }
+        return uploadSinglePicture(temp.absolutePath, original)
+    } finally {
+        temp.delete()
+    }
+}
+
+private suspend fun ReplySubmission.post(content: String): String {
+    checkOwner()
+    if (args.isTopicThread) {
+        val data = AddPostRepository.addThread(
+            content, args.forumId, args.forumName,
+            title = draft.title,
+            isHide = if (draft.privateThread) 1 else 0,
+            isTitle = if (draft.title.isBlank()) 1 else 0,
+        ).first().data_ ?: throw TiebaUnknownException
+        return data.exp?.inc.orEmpty()
+    }
+    val data = AddPostRepository.addPost(
+        content, args.forumId, args.forumName, args.threadId,
+        tbs = args.tbs ?: AccountUtil.currentAccount?.tbs.orEmpty(),
+        postId = args.postId,
+        subPostId = args.subPostId,
+        replyUserId = args.replyUserId,
+    ).first().data_ ?: throw TiebaUnknownException
+    return data.exp?.inc.orEmpty()
 }

@@ -4,10 +4,6 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.ColorFilter
 import android.net.Uri
-import android.os.Build
-import android.os.Handler
-import android.os.Looper
-import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.Log
 import android.view.MenuItem
@@ -28,7 +24,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.airbnb.lottie.LottieAnimationView
 import com.airbnb.lottie.LottieProperty
 import com.airbnb.lottie.SimpleColorFilter
@@ -40,9 +35,8 @@ import com.huanchengfly.tieba.post.ui.common.theme.utils.ThemeUtils
 import com.huanchengfly.tieba.post.utils.DisplayUtil
 import com.huanchengfly.tieba.post.utils.FileUtil
 import com.huanchengfly.tieba.post.utils.PopupUtil
-import java.io.IOException
-import java.util.Timer
-import java.util.TimerTask
+import java.lang.ref.WeakReference
+import androidx.media3.common.PlaybackException
 
 class VoicePlayerView @JvmOverloads constructor(
     context: Context?,
@@ -55,15 +49,22 @@ class VoicePlayerView @JvmOverloads constructor(
     private lateinit var animationView: LottieAnimationView
     private lateinit var progressBar: ProgressBar
 
-    private var timer: Timer? = null
-    private var player: Player? = null
+    // Rows are cheap until tapped. No other row holds a reference to this player's lifecycle.
+    private var player: ExoPlayer? = null
+    private val progress = object : Runnable {
+        override fun run() {
+            val active = player?.takeIf { it.isPlaying } ?: return
+            setText(calculateTime((active.currentPosition / 1000).toInt()))
+            postDelayed(this, 250L)
+        }
+    }
 
     var url: String? = null
+        set(value) {
+            if (field != value) release()
+            field = value
+        }
 
-    private var hasPrepared = false
-    var completed = false
-
-    private var forceReset = false
     var isMini = false
         set(value) {
             field = value
@@ -72,12 +73,11 @@ class VoicePlayerView @JvmOverloads constructor(
     var duration = 0
         set(value) {
             field = value
-            setText(calculateTime(duration / 1000))
+            if (player == null) setText(calculateTime(duration / 1000))
         }
 
     init {
         initView()
-        initMediaPlayer()
     }
 
     private fun reloadView() {
@@ -116,9 +116,7 @@ class VoicePlayerView @JvmOverloads constructor(
         setBackgroundResource(R.drawable.bg_audio)
         setOnClickListener(this)
         setOnLongClickListener(this)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            foreground = ContextCompat.getDrawable(context, R.drawable.fg_ripple_radius_50dp)
-        }
+        foreground = ContextCompat.getDrawable(context, R.drawable.fg_ripple_radius_50dp)
         inflate(context, R.layout.layout_audio, this)
         time = findViewById(R.id.audio_text)
         icon = findViewById(R.id.audio_play_icon)
@@ -141,18 +139,6 @@ class VoicePlayerView @JvmOverloads constructor(
         } else {
             "$sec''"
         }
-    }
-
-    private fun initMediaPlayer() {
-        if (isInEditMode) {
-            return
-        }
-        if (timer != null) {
-            timer!!.cancel()
-            timer = null
-        }
-        timer = Timer()
-        player = Player(this)
     }
 
     fun setText(text: String?) {
@@ -185,37 +171,6 @@ class VoicePlayerView @JvmOverloads constructor(
         return false
     }
 
-    fun reset() {
-        if (player == null) {
-            initMediaPlayer()
-        } else {
-            try {
-                player!!.reset()
-            } catch (e: IllegalStateException) {
-                e.printStackTrace()
-                player = null
-                initMediaPlayer()
-            }
-        }
-        forceReset = true
-        hasPrepared = false
-        completed = false
-        setState(STATE_PAUSING)
-        animationView.visibility = GONE
-        if (timer != null) {
-            timer!!.cancel()
-            timer = null
-        }
-        timer = Timer()
-    }
-
-    fun startPlay() {
-        if (url == null) {
-            throw NullPointerException("Url is null.")
-        }
-        startPlay(url)
-    }
-
     private fun setState(@IconState state: Int) {
         when (state) {
             STATE_LOADING -> {
@@ -240,268 +195,92 @@ class VoicePlayerView @JvmOverloads constructor(
         }
     }
 
-    fun startPlay(url: String?) {
-        if (url == null) {
-            throw NullPointerException("Url is null.")
-        }
-        Player.notifyReset()
-        try {
-            player!!.reset()
-        } catch (e: IllegalStateException) {
-            e.printStackTrace()
-            player = null
-            initMediaPlayer()
-        }
-        this.url = url
-        forceReset = false
-        hasPrepared = false
-        completed = false
-        try {
-            player!!.setDataSource(url)
-            player!!.prepare()
-            setState(STATE_LOADING)
-        } catch (e: IOException) {
-            e.printStackTrace()
-            Log.e(TAG, "set dataSource error", e)
-        } catch (e: IllegalStateException) {
-            Log.e(TAG, "set dataSource error", e)
-        }
-    }
-
-    fun release() {
-        if (timer != null) {
-            timer!!.cancel()
-            timer = null
-        }
-        if (player != null) {
-            player!!.release()
-            player = null
-        }
-    }
-
     override fun onClick(v: View) {
-        toggleStatus()
-    }
-
-    fun toggleStatus() {
-        if (player == null) {
-            initMediaPlayer()
-        }
-        if (!isThisPlaying) {
-            Log.i(TAG, "toggleStatus: startPlay")
-            startPlay()
-        } else if (player!!.isPlaying) {
-            Log.i(TAG, "toggleStatus: pause")
-            pause()
+        val source = url?.takeIf { it.isNotBlank() } ?: return
+        val active = player
+        if (active == null) {
+            startPlayback(source)
+        } else if (active.playWhenReady && active.playbackState != Player.STATE_ENDED) {
+            active.pause()
         } else {
-            Log.i(TAG, "toggleStatus: play")
-            play()
+            if (active.playbackState == Player.STATE_ENDED) active.seekTo(0)
+            active.play()
         }
     }
 
-    fun play() {
-        if (player != null && hasPrepared && !player!!.isPlaying) {
-            if (completed || forceReset) {
-                startPlay()
-                return
+    @OptIn(UnstableApi::class)
+    private fun startPlayback(source: String) {
+        Manager.claim(this)
+        try {
+            val app = context.applicationContext
+            val active = ExoPlayer.Builder(app)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(C.USAGE_MEDIA)
+                        .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                        .build(), true
+                )
+                .setHandleAudioBecomingNoisy(true)
+                .setRenderersFactory(
+                    DefaultRenderersFactory(app).setExtensionRendererMode(
+                        DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
+                    )
+                )
+                .build()
+            player = active
+            active.addListener(this)
+            active.setMediaItem(MediaItem.fromUri(source))
+            active.playWhenReady = true
+            active.prepare()
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Could not start voice playback", e)
+            release()
+        }
+    }
+
+    override fun onEvents(player: Player, events: Player.Events) {
+        if (player !== this.player) return
+        removeCallbacks(progress)
+        when {
+            player.isPlaying -> {
+                animationView.visibility = VISIBLE
+                setState(STATE_PLAYING)
+                progress.run()
             }
-            player!!.start()
-            setState(STATE_PLAYING)
+            player.playWhenReady && player.playbackState == Player.STATE_BUFFERING -> setState(STATE_LOADING)
+            else -> {
+                setState(STATE_PAUSING)
+                if (player.playbackState == Player.STATE_ENDED) setText(calculateTime(duration / 1000))
+            }
         }
     }
 
-    private val isThisPlaying: Boolean
-        get() = TextUtils.equals(Player.PLAYING_DATA_SOURCE, url)
-
-    private fun pause() {
-        if (player != null && hasPrepared && player!!.isPlaying) {
-            player!!.pause()
-            setState(STATE_PAUSING)
-        }
+    override fun onPlayerError(error: PlaybackException) {
+        Log.w(TAG, "Voice playback failed", error)
+        release()
     }
 
-    override fun onPlaybackStateChanged(playbackState: Int) {
-        if (playbackState == androidx.media3.common.Player.STATE_READY) {
-            Log.i(TAG, "onPrepared: ")
-            hasPrepared = true
-            animationView.visibility = VISIBLE
-            play()
-            setState(STATE_PLAYING)
-            setText(calculateTime(duration / 1000))
-            timer!!.schedule(object : TimerTask() {
-                override fun run() {
-                    if (!completed) {
-                        Companion.handler.post {
-                            setText(calculateTime((player?.currentPosition ?: 0) / 1000))
-                        }
-                    }
-                }
-            }, 0, 50)
-        } else if (playbackState == androidx.media3.common.Player.STATE_ENDED) {
-            setState(STATE_PAUSING)
-            completed = true
-        }
+    fun release() = Manager.release(this)
+
+    private fun stopPlayback() {
+        removeCallbacks(progress)
+        player?.removeListener(this)
+        player?.release()
+        player = null
+        setState(STATE_PAUSING)
+        animationView.visibility = GONE
+        setText(calculateTime(duration / 1000))
     }
 
     @IntDef(STATE_LOADING, STATE_PLAYING, STATE_PAUSING)
     @Retention(AnnotationRetention.SOURCE)
     private annotation class IconState
-    abstract class PlayerInterface(protected var voicePlayerView: VoicePlayerView) {
-        abstract fun reset()
-
-        @Throws(IOException::class)
-        abstract fun setDataSource(url: String?)
-        abstract fun prepare()
-        abstract fun stop()
-        abstract fun release()
-        abstract val isPlaying: Boolean
-        abstract fun start()
-        abstract fun pause()
-        abstract fun seekTo(msec: Int)
-        abstract val currentPosition: Int
-        abstract val duration: Int
-    }
-
-    class Player(voicePlayerView: VoicePlayerView) : PlayerInterface(voicePlayerView) {
-        private val mExoPlayer: ExoPlayer
-        private var dataSource: String? = null
-
-        init {
-            mExoPlayer = Manager.getExoPlayer(voicePlayerView.context)
-        }
-
-        override fun reset() {
-            mExoPlayer.stop()
-            PLAYING_DATA_SOURCE = null
-            setCurrent(null)
-        }
-
-        @OptIn(UnstableApi::class)
-        @Throws(IOException::class)
-        override fun setDataSource(url: String?) {
-            mExoPlayer.setMediaSource(
-                DefaultMediaSourceFactory(voicePlayerView.context)
-                    .createMediaSource(
-                        MediaItem.fromUri(url!!)
-                    )
-            )
-            dataSource = url
-            setCurrent(voicePlayerView)
-        }
-
-        override fun prepare() {
-            mExoPlayer.prepare()
-            PLAYING_DATA_SOURCE = dataSource
-            setCurrent(voicePlayerView)
-        }
-
-        private fun setCurrent(current: VoicePlayerView?) {
-            if (current != null) {
-                CURRENT = current
-                Manager.notifyPlaying(CURRENT)
-                mExoPlayer.addListener(CURRENT!!)
-            } else {
-                if (CURRENT != null) mExoPlayer.removeListener(
-                    CURRENT!!
-                )
-                CURRENT = null
-            }
-        }
-
-        override fun stop() {
-            mExoPlayer.stop()
-        }
-
-        override fun release() {
-            if (CURRENT != null) CURRENT!!.reset()
-            mExoPlayer.release()
-            PLAYING_DATA_SOURCE = null
-            setCurrent(null)
-        }
-
-        override val isPlaying: Boolean
-            get() = mExoPlayer.isPlaying
-
-        override fun start() {
-            mExoPlayer.play()
-            PLAYING_DATA_SOURCE = dataSource
-            setCurrent(voicePlayerView)
-        }
-
-        override fun pause() {
-            mExoPlayer.pause()
-        }
-
-        override fun seekTo(msec: Int) {
-            mExoPlayer.seekTo(msec.toLong())
-        }
-
-        override val currentPosition: Int
-            get() = mExoPlayer.currentPosition.toInt()
-
-        override val duration: Int
-            get() {
-                return mExoPlayer.duration.toInt()
-            }
-
-        companion object {
-            @JvmStatic
-            var CURRENT: VoicePlayerView? = null
-            var PLAYING_DATA_SOURCE: String? = null
-            fun notifyReset() {
-                if (CURRENT != null) {
-                    CURRENT!!.reset()
-                }
-            }
-        }
-    }
 
     object Manager {
-        @JvmStatic
-        private var sExoPlayer: ExoPlayer? = null
-
-        @JvmStatic
-        private var current: VoicePlayerView? = null
-
-        @OptIn(UnstableApi::class)
-        fun getExoPlayer(context: Context): ExoPlayer {
-            if (sExoPlayer == null) {
-                synchronized(Manager::class.java) {
-                    if (sExoPlayer == null) {
-                        sExoPlayer = ExoPlayer.Builder(context)
-                            .setAudioAttributes(
-                                AudioAttributes.Builder()
-                                    .setUsage(C.USAGE_MEDIA)
-                                    .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-                                    .build(), true
-                            )
-                            .setHandleAudioBecomingNoisy(true) // 自动暂停播放
-                            .setRenderersFactory(
-                                DefaultRenderersFactory(context).setExtensionRendererMode(
-                                    DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER /* We prefer extensions, such as FFmpeg */
-                                )
-                            )
-                            .build()
-                            .apply { playWhenReady = true }
-                    }
-                }
-            }
-            return sExoPlayer!!
-        }
-
-        fun notifyPlaying(voicePlayerView: VoicePlayerView?) {
-            current = voicePlayerView
-        }
-
-        fun release() {
-            if (current != null) {
-                current!!.release()
-                current = null
-            } else if (sExoPlayer != null) {
-                sExoPlayer!!.release()
-            }
-            sExoPlayer = null
-        }
+        private val playback = VoicePlaybackOwner(VoicePlayerView::stopPlayback)
+        fun claim(row: VoicePlayerView) = playback.claim(row)
+        fun release(row: VoicePlayerView) = playback.release(row)
+        fun release() = playback.release()
     }
 
     companion object {
@@ -509,6 +288,26 @@ class VoicePlayerView @JvmOverloads constructor(
         const val STATE_LOADING = 0
         const val STATE_PLAYING = 1
         const val STATE_PAUSING = 2
-        val handler = Handler(Looper.getMainLooper())
+    }
+}
+
+/** Only the current row can dispose playback. Activity shutdown may always stop it. */
+internal class VoicePlaybackOwner<T : Any>(private val stop: (T) -> Unit) {
+    private var owner = WeakReference<T>(null)
+
+    fun claim(row: T) {
+        if (owner.get() === row) return
+        release()
+        owner = WeakReference(row)
+    }
+
+    fun release(row: T) {
+        if (owner.get() === row) release()
+    }
+
+    fun release() {
+        val previous = owner.get()
+        owner.clear()
+        if (previous != null) stop(previous)
     }
 }

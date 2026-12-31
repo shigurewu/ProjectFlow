@@ -82,11 +82,16 @@ private val MIGRATION_42_43 = Migration(42, 43) { db ->
     }
 }
 
+private val MIGRATION_43_44 = Migration(43, 44) { db ->
+    db.execSQL("CREATE INDEX IF NOT EXISTS index_im_message_uid_peerUid_createTime_msgId ON im_message(uid, peerUid, createTime, msgId)")
+    db.execSQL("CREATE INDEX IF NOT EXISTS index_im_message_uid_peerUid_id ON im_message(uid, peerUid, id)")
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
     /** 供迁移测试使用：迁移路径与线上构建必须完全一致 */
-    val ALL_MIGRATIONS = arrayOf(MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43)
+    val ALL_MIGRATIONS = arrayOf(MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44)
 
     @Provides
     @Singleton

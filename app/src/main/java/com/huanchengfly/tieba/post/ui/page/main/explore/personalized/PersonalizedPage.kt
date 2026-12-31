@@ -1,7 +1,6 @@
 package com.huanchengfly.tieba.post.ui.page.main.explore.personalized
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
 import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
 import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 import androidx.compose.animation.EnterTransition
@@ -15,28 +14,31 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.Icon
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Text
+import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalContext
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import com.huanchengfly.tieba.post.dataStore
+import com.huanchengfly.tieba.post.readablePreferences
+import com.huanchengfly.tieba.post.valueOrDefault
+import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
+import com.huanchengfly.tieba.post.ui.page.main.explore.feedViewModelKey
+import com.huanchengfly.tieba.post.ui.page.main.home.HomeUiIntent
+import com.huanchengfly.tieba.post.ui.page.main.home.HomeViewModel
+import kotlinx.coroutines.flow.map
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import com.huanchengfly.tieba.post.ui.page.main.explore.BindExploreRefresh
@@ -44,7 +46,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.rememberGlassPullRefreshSt
 import com.huanchengfly.tieba.post.ui.widgets.compose.ExploreRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,17 +63,12 @@ import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
 import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.personalized.DislikeReason
 import com.huanchengfly.tieba.post.arch.CommonUiEvent.ScrollToTop.bindScrollToTopEvent
-import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
 import androidx.compose.runtime.collectAsState
 import com.huanchengfly.tieba.post.arch.onEvent
-import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.page.main.LocalTabReselect
-import com.huanchengfly.tieba.post.ui.page.main.MainTabUiState
 import com.huanchengfly.tieba.post.ui.page.main.LocalMainBottomInsets
-import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.models.ThreadItemData
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
@@ -93,17 +89,33 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterialApi::class)
+@OptIn(androidx.compose.material.ExperimentalMaterialApi::class)
 @Composable
 fun PersonalizedPage(
-    viewModel: PersonalizedViewModel = pageViewModel()
+    homeViewModel: HomeViewModel,
+    viewModel: PersonalizedViewModel = pageViewModel(key = feedViewModelKey("personalized"))
 ) {
     LazyLoad(loaded = viewModel.initialized) {
-        viewModel.send(PersonalizedUiIntent.Refresh)
-        viewModel.initialized = true
+        viewModel.initialize(listOf(PersonalizedUiIntent.Refresh))
     }
     val navigator = LocalNavigator.current
-    val ui by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsState()
+    // Use the account's Home state as the only source of follows. This also updates
+    // an already displayed feed after an unfollow, without another network request.
+    val store = LocalContext.current.dataStore
+    val followedOnly by remember(store) {
+        val key = booleanPreferencesKey("showFollowedOnly")
+        store.readablePreferences().map { it.valueOrDefault(key, false) }
+    }.collectAsState(initial = null)
+    val home = if (followedOnly == true && LocalAccount.current != null) {
+        homeViewModel.uiState.collectAsState().value
+    } else null
+    val allowed = remember(home?.forums) {
+        home?.forums?.mapNotNullTo(hashSetOf()) { it.forumId.toLongOrNull() }
+    }
+    val ui = remember(state, allowed) { state.forForums(allowed) }
+    val error = home?.error ?: ui.error?.get()
+    val loadingFollows = home != null && (!home.hasLoaded || home.isLoading)
     val pullRefreshState = rememberGlassPullRefreshState(
         refreshCompleted = ui.refreshCompleted,
         refreshing = ui.isRefreshing,
@@ -126,16 +138,14 @@ fun PersonalizedPage(
         if (pulling) showRefreshTip = false
     }
     viewModel.onEvent<PersonalizedUiEvent.RefreshSuccess> {
-        refreshCount = it.count
+        refreshCount = if (allowed == null) it.forumIds.size else it.forumIds.count { id -> id in allowed }
         showRefreshTip = true
     }
 
-    // 启动屏就绪信号：动态页作为启动起始页时首页不会组合，
-
     if (showRefreshTip) {
-        // 以 refreshCount 为 key：仅在每次刷新成功时回顶一次。
+        // 以刷新轮次为 key：仅在每次刷新成功时回顶一次。
         // 若以 data 为 key，提示窗内「加载更多」也会重启本 Effect，把浏览到半途的用户拽回顶部。
-        LaunchedEffect(refreshCount) {
+        LaunchedEffect(ui.refreshCompleted) {
             launch {
                 delay(20)
                 lazyListState.scrollToItem(0, 0)
@@ -144,34 +154,26 @@ fun PersonalizedPage(
             showRefreshTip = false
         }
     }
-//    if (lazyListState.isScrollInProgress) {
-//        DisposableEffect(Unit) {
-//            PauseLoadWhenScrollingDrawableDecodeInterceptor.scrolling = true
-//            onDispose {
-//                PauseLoadWhenScrollingDrawableDecodeInterceptor.scrolling = false
-//            }
-//        }
-//    }
     StateScreen(
         modifier = Modifier.fillMaxSize(),
-        isEmpty = ui.data.isEmpty(),
-        isError = ui.error != null,
-        isLoading = ui.isRefreshing,
-        onReload = { viewModel.send(PersonalizedUiIntent.Refresh) },
-        errorScreen = {
-            ui.error?.let {
-                ErrorScreen(
-                    error = it.get()
-                )
-            }
-        }
+        isEmpty = followedOnly == null || ui.data.isEmpty(),
+        isError = error != null,
+        isLoading = followedOnly == null || loadingFollows || ui.isRefreshing,
+        onReload = {
+            if (home?.error != null) homeViewModel.send(HomeUiIntent.Refresh)
+            viewModel.send(PersonalizedUiIntent.Refresh)
+        },
+        errorScreen = { ErrorScreen(error = error) }
     ) {
         ExploreRefreshBox(pullRefreshState) {
             val glass = LocalFlowDesign.current == FlowDesign.Glass
             Column {
                 LoadMoreLayout(
                     isLoading = ui.isLoadingMore,
-                    onLoadMore = { viewModel.send(PersonalizedUiIntent.LoadMore(ui.currentPage + 1)) },
+                    enableLoadMore = !ui.isRefreshing,
+                    onLoadMore = {
+                        if (!ui.isRefreshing) viewModel.send(PersonalizedUiIntent.LoadMore(ui.currentPage + 1))
+                    },
                     loadEnd = false,
                     lazyListState = lazyListState,
                     isEmpty = ui.data.isEmpty(),

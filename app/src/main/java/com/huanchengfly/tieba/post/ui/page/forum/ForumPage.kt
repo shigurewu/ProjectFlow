@@ -365,16 +365,16 @@ fun ForumPage(
     navigator: DestinationsNavigator
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     LazyLoad(loaded = viewModel.initialized) {
-        viewModel.send(ForumUiIntent.Load(forumName, getSortType(context, forumName)))
-        viewModel.initialized = true
+        viewModel.initialize(listOf(ForumUiIntent.Load(forumName, getSortType(context, forumName))))
     }
 
     val scaffoldState = rememberScaffoldState()
     val snackbarHostState = scaffoldState.snackbarHostState
     viewModel.onEvent<ForumUiEvent.SignIn.Success> {
         snackbarHostState.showSnackbar(
-            message = context.getString(
+            message = resources.getString(
                 R.string.toast_sign_success,
                 "${it.signBonusPoint}",
                 "${it.userSignRank}"
@@ -383,7 +383,7 @@ fun ForumPage(
     }
     viewModel.onEvent<ForumUiEvent.SignIn.Failure> {
         snackbarHostState.showSnackbar(
-            message = context.getString(
+            message = resources.getString(
                 R.string.toast_sign_failed,
                 it.errorMsg
             )
@@ -391,7 +391,7 @@ fun ForumPage(
     }
     viewModel.onEvent<ForumUiEvent.Like.Success> {
         snackbarHostState.showSnackbar(
-            message = context.getString(
+            message = resources.getString(
                 R.string.toast_like_success,
                 it.memberSum,
             )
@@ -399,7 +399,7 @@ fun ForumPage(
     }
     viewModel.onEvent<ForumUiEvent.Like.Failure> {
         snackbarHostState.showSnackbar(
-            message = context.getString(
+            message = resources.getString(
                 R.string.toast_like_failed,
                 it.errorMsg
             )
@@ -407,14 +407,14 @@ fun ForumPage(
     }
     viewModel.onEvent<ForumUiEvent.Unlike.Success> {
         snackbarHostState.showSnackbar(
-            message = context.getString(
+            message = resources.getString(
                 R.string.toast_unlike_success
             )
         )
     }
     viewModel.onEvent<ForumUiEvent.Unlike.Failure> {
         snackbarHostState.showSnackbar(
-            message = context.getString(
+            message = resources.getString(
                 R.string.toast_unlike_failed,
                 it.errorMsg
             )
@@ -554,7 +554,7 @@ fun ForumPage(
             val (forum) = forumInfo as ImmutableHolder<ForumInfo>
             HistoryUtil.saveHistory(
                 History(
-                    title = context.getString(R.string.title_forum, forum.name),
+                    title = resources.getString(R.string.title_forum, forum.name),
                     owner = localDataOwner(account?.uid),
                     timestamp = System.currentTimeMillis(),
                     avatar = forum.avatar,
@@ -740,7 +740,7 @@ fun ForumPage(
                                                 onSuccess = {
                                                     coroutineScope.launch {
                                                         snackbarHostState.showSnackbar(
-                                                            message = context.getString(
+                                                            message = resources.getString(
                                                                 R.string.toast_send_to_desktop_success
                                                             )
                                                         )
@@ -749,7 +749,7 @@ fun ForumPage(
                                                 onFailure = {
                                                     coroutineScope.launch {
                                                         snackbarHostState.showSnackbar(
-                                                            message = context.getString(
+                                                            message = resources.getString(
                                                                 R.string.toast_send_to_desktop_failed,
                                                                 it
                                                             )

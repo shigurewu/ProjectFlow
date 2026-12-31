@@ -10,7 +10,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.fluxListCard
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.localDataOwner
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
@@ -27,16 +26,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
-import androidx.compose.material.Text
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.huanchengfly.tieba.post.R
-import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.onEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
@@ -54,6 +54,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.LoadMoreLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.LocalSnackbarHostState
 import com.huanchengfly.tieba.post.ui.widgets.compose.LongClickMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformInlineAction
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
 import com.huanchengfly.tieba.post.utils.HistoryUtil
@@ -65,46 +66,27 @@ fun HistoryListPage(
     viewModel: HistoryListViewModel = if (type == HistoryUtil.TYPE_THREAD) pageViewModel<ThreadHistoryListViewModel>(key = "thread_history_" + localDataOwner(LocalAccount.current?.uid)) else pageViewModel<ForumHistoryListViewModel>(key = "forum_history_" + localDataOwner(LocalAccount.current?.uid))
 ) {
     LazyLoad(loaded = viewModel.initialized) {
-        viewModel.send(HistoryListUiIntent.Refresh)
-        viewModel.initialized = true
+        viewModel.initialize(listOf(HistoryListUiIntent.Refresh))
     }
     onGlobalEvent<HistoryListUiEvent.DeleteAll> {
         viewModel.send(HistoryListUiIntent.DeleteAll)
     }
-    val isLoadingMore by viewModel.uiState.collectPartialAsState(
-        prop1 = HistoryListUiState::isLoadingMore,
-        initial = false
-    )
-    val hasMore by viewModel.uiState.collectPartialAsState(
-        prop1 = HistoryListUiState::hasMore,
-        initial = true
-    )
-    val currentPage by viewModel.uiState.collectPartialAsState(
-        prop1 = HistoryListUiState::currentPage,
-        initial = 0
-    )
-    val todayHistoryData by viewModel.uiState.collectPartialAsState(
-        prop1 = HistoryListUiState::todayHistoryData,
-        initial = emptyList()
-    )
-    val beforeHistoryData by viewModel.uiState.collectPartialAsState(
-        prop1 = HistoryListUiState::beforeHistoryData,
-        initial = emptyList()
-    )
-
-    val context = LocalContext.current
+    val ui by viewModel.uiState.collectAsState()
+    val todayHistoryData = ui.todayHistoryData
+    val beforeHistoryData = ui.beforeHistoryData
+    val resources = LocalResources.current
     val navigator = LocalNavigator.current
     val snackbarHostState = LocalSnackbarHostState.current
     viewModel.onEvent<HistoryListUiEvent.Delete.Failure> {
         snackbarHostState.showSnackbar(
-            context.getString(
+            resources.getString(
                 R.string.delete_history_failure,
                 it.errorMsg
             )
         )
     }
     viewModel.onEvent<HistoryListUiEvent.Delete.Success> {
-        snackbarHostState.showSnackbar(context.getString(R.string.delete_history_success))
+        snackbarHostState.showSnackbar(resources.getString(R.string.delete_history_success))
     }
     val lazyListState = rememberLazyListState()
     Box(
@@ -112,9 +94,14 @@ fun HistoryListPage(
             .fillMaxSize()
     ) {
         LoadMoreLayout(
-            isLoading = isLoadingMore,
-            onLoadMore = { viewModel.send(HistoryListUiIntent.LoadMore(currentPage + 1)) },
-            loadEnd = !hasMore,
+            isLoading = ui.isLoadingMore,
+            enableLoadMore = !ui.isLoadingMore && ui.error == null,
+            onLoadMore = {
+                if (ui.hasMore && !ui.isLoadingMore && ui.error == null) {
+                    viewModel.send(HistoryListUiIntent.LoadMore(ui.currentPage + 1))
+                }
+            },
+            loadEnd = !ui.hasMore && ui.error == null,
             lazyListState = lazyListState,
             isEmpty = todayHistoryData.isEmpty() && beforeHistoryData.isEmpty()
         ) {
@@ -123,7 +110,7 @@ fun HistoryListPage(
                     .fillMaxSize(),
                 state = lazyListState
             ) {
-                if (!hasMore && todayHistoryData.isEmpty() && beforeHistoryData.isEmpty()) {
+                if (ui.error == null && !ui.hasMore && !ui.isLoadingMore && todayHistoryData.isEmpty() && beforeHistoryData.isEmpty()) {
                     item("history_empty") {
                         EmptyState(
                             title = stringResource(R.string.tip_no_history),
@@ -170,6 +157,13 @@ fun HistoryListPage(
                                 }
                             }
                         )
+                    }
+                }
+                if (ui.error != null) item("history_retry") {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        PlatformInlineAction(onClick = { viewModel.send(HistoryListUiIntent.LoadMore(ui.currentPage)) }) {
+                            Text(stringResource(R.string.button_retry))
+                        }
                     }
                 }
             }

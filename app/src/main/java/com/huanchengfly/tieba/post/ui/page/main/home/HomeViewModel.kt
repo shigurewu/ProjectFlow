@@ -8,6 +8,7 @@ import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.CommonResponse
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.arch.BaseViewModel
+import com.huanchengfly.tieba.post.arch.exhaustMap
 import com.huanchengfly.tieba.post.arch.CommonUiEvent
 import com.huanchengfly.tieba.post.arch.PartialChange
 import com.huanchengfly.tieba.post.arch.PartialChangeProducer
@@ -15,11 +16,8 @@ import com.huanchengfly.tieba.post.arch.UiEvent
 import com.huanchengfly.tieba.post.arch.UiIntent
 import com.huanchengfly.tieba.post.arch.UiState
 import com.huanchengfly.tieba.post.models.database.History
-import com.huanchengfly.tieba.post.models.database.TopForum
-import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.utils.DatabaseUtil
 import com.huanchengfly.tieba.post.utils.HistoryUtil
-import com.huanchengfly.tieba.post.utils.FollowedForumsCache
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -29,6 +27,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flatMapConcat
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -57,9 +56,9 @@ class HomeViewModel : BaseViewModel<HomeUiIntent, HomePartialChange, HomeUiState
         override fun toPartialChangeFlow(intentFlow: Flow<HomeUiIntent>): Flow<HomePartialChange> {
             return merge(
                 intentFlow.filterIsInstance<HomeUiIntent.Refresh>()
-                    .flatMapConcat { produceRefreshPartialChangeFlow() },
+                    .exhaustMap { produceRefreshPartialChangeFlow() },
                 intentFlow.filterIsInstance<HomeUiIntent.RefreshHistory>()
-                    .flatMapConcat { produceRefreshHistoryPartialChangeFlow() },
+                    .flatMapLatest { produceRefreshHistoryPartialChangeFlow() },
                 intentFlow.filterIsInstance<HomeUiIntent.TopForums.Delete>()
                     .flatMapConcat { it.toPartialChangeFlow() },
                 intentFlow.filterIsInstance<HomeUiIntent.TopForums.Add>()
@@ -76,6 +75,7 @@ class HomeViewModel : BaseViewModel<HomeUiIntent, HomePartialChange, HomeUiState
             HistoryUtil.getFlow(owner, HistoryUtil.TYPE_FORUM, 0).zip(
                 TiebaApi.getInstance().allForumGuideFlow()
             ) { historyForums, forumGuideBean ->
+                check(owner == localDataOwner(AccountUtil.currentAccount?.uid)) { "账号已切换，请刷新" }
                 val allLikeForums = forumGuideBean.likeForum
 
                 // 转换 UI 实体
@@ -89,9 +89,6 @@ class HomeViewModel : BaseViewModel<HomeUiIntent, HomePartialChange, HomeUiState
                         it.hotNum
                     )
                 }
-
-                // 全局缓存更新
-                FollowedForumsCache.updateAll(allLikeForums)
 
                 val topForumsDB = DatabaseUtil.getTopForums().map { it.forumId }.toSet()
                 val topForums = forums.filter { it.forumId in topForumsDB }

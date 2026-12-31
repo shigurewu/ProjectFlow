@@ -356,12 +356,12 @@ fun ForumThreadListPage(
 ) {
     val isGood = type == ForumThreadListType.Good
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val navigator = LocalNavigator.current
     val snackbarHostState = LocalSnackbarHostState.current
 
     LazyLoad(loaded = viewModel.initialized) {
-        viewModel.send(getFirstLoadIntent(context, forumName, type))
-        viewModel.initialized = true
+        viewModel.initialize(listOf(getFirstLoadIntent(context, forumName, type)))
     }
     onGlobalEvent<ForumThreadListUiEvent.Refresh>(
         filter = { it.type == type },
@@ -375,12 +375,12 @@ fun ForumThreadListPage(
     }
     viewModel.onEvent<ForumThreadListUiEvent.AgreeFail> {
         val snackbarResult = snackbarHostState.showSnackbar(
-            message = context.getString(
+            message = resources.getString(
                 R.string.snackbar_agree_fail,
                 it.errorCode,
                 it.errorMsg
             ),
-            actionLabel = context.getString(R.string.button_retry)
+            actionLabel = resources.getString(R.string.button_retry)
         )
 
         if (snackbarResult == SnackbarResult.ActionPerformed) {

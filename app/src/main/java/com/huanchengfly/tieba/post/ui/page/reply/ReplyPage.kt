@@ -1,23 +1,5 @@
 package com.huanchengfly.tieba.post.ui.page.reply
 
-import com.huanchengfly.tieba.post.ui.widgets.compose.FlowSegmentedPill
-import com.huanchengfly.tieba.post.ui.widgets.compose.FlowSegment
-import androidx.compose.ui.graphics.graphicsLayer
-
-import com.huanchengfly.tieba.post.ui.widgets.compose.platformSheet
-
-import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
-import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.layout.heightIn
-import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
-import com.huanchengfly.tieba.post.utils.replyDraftKey
-import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
-import androidx.compose.ui.draw.clip
-
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -28,7 +10,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,13 +18,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeightIn
@@ -57,48 +38,46 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.Badge
-import androidx.compose.material.BadgedBox
-import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformChoice
-import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformLoading
-import androidx.compose.material.Icon
-import androidx.compose.material.IconButton
-import androidx.compose.material.LocalTextStyle
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Surface
-import com.huanchengfly.tieba.post.ui.widgets.compose.Switch
-import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.InsertPhoto
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.SentimentSatisfied
-import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
-import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
-import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -110,11 +89,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -125,18 +106,15 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import androidx.core.net.toUri
 import androidx.core.widget.addTextChangedListener
 import com.github.panpf.sketch.compose.AsyncImage
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
-import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.arch.GlobalEvent
-import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.emitGlobalEvent
-import com.huanchengfly.tieba.post.arch.onEvent
+import com.huanchengfly.tieba.post.arch.hiltViewModel
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
-import com.huanchengfly.tieba.post.arch.pageViewModel
-import com.huanchengfly.tieba.post.models.database.Draft
 import com.huanchengfly.tieba.post.models.database.MemeEmoticon
 import com.huanchengfly.tieba.post.pxToDpFloat
 import com.huanchengfly.tieba.post.repository.MemeRepository
@@ -146,6 +124,12 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ReplyPageDestination
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.EMOJI
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.IMAGE
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.NONE
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
+import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
 import com.huanchengfly.tieba.post.ui.utils.imeNestedScroll
 import com.huanchengfly.tieba.post.ui.widgets.compose.BaseDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.BaseTextField
@@ -153,12 +137,18 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.Dialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogNegativeButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogPositiveButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogState
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowSegment
+import com.huanchengfly.tieba.post.ui.widgets.compose.FlowSegmentedPill
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyBackHandler
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformChoice
+import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformLoading
+import com.huanchengfly.tieba.post.ui.widgets.compose.Switch
 import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
+import com.huanchengfly.tieba.post.ui.widgets.compose.platformSheet
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.edittext.widget.UndoableEditText
 import com.huanchengfly.tieba.post.utils.AccountUtil
-import com.huanchengfly.tieba.post.utils.DatabaseUtil
+import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.Emoticon
 import com.huanchengfly.tieba.post.utils.EmoticonManager
 import com.huanchengfly.tieba.post.utils.PickMediasRequest
@@ -169,29 +159,12 @@ import com.huanchengfly.tieba.post.utils.showKeyboard
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import com.ramcosta.composedestinations.spec.DestinationStyleBottomSheet
-import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.UUID
+import kotlin.math.max
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
-import java.util.UUID
-import kotlin.math.max
-
-data class ReplyArgs(
-    val forumId: Long,
-    val forumName: String,
-    val threadId: Long,
-    val postId: Long? = null,
-    val subPostId: Long? = null,
-    val replyUserId: Long? = null,
-    val replyUserName: String? = null,
-    val replyUserPortrait: String? = null,
-    val tbs: String? = null,
-)
 
 @Composable
 fun ReplyDialog(
@@ -206,22 +179,9 @@ fun ReplyDialog(
             modifier = Modifier.fillMaxWidth(),
             shape = platformSheet().shape,
             color = platformSheet().surface,
-            elevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
-            ReplyPageContent(
-                viewModel = pageViewModel(),
-                onBack = { dismiss() },
-                forumId = args.forumId,
-                forumName = args.forumName,
-                threadId = args.threadId,
-                postId = args.postId,
-                subPostId = args.subPostId,
-                replyUserId = args.replyUserId,
-                replyUserName = args.replyUserName,
-                replyUserPortrait = args.replyUserPortrait,
-                tbs = args.tbs,
-                isDialog = true
-            )
+            ReplyPageContent(args = args, onBack = { dismiss() }, isDialog = true)
         }
     }
 }
@@ -229,168 +189,67 @@ fun ReplyDialog(
 /** 官方贴吧客户端包名（普通版 / 极速版），「使用官方客户端回贴」跳转时优先匹配。 */
 private val OFFICIAL_TIEBA_PACKAGES = setOf("com.baidu.tieba", "com.baidu.tieba_mini")
 
-@OptIn(
-    ExperimentalLayoutApi::class,
-    FlowPreview::class
-)
 @Composable
 internal fun ReplyPageContent(
-    viewModel: ReplyViewModel,
+    args: ReplyArgs,
     onBack: () -> Unit,
-    forumId: Long,
-    forumName: String,
-    threadId: Long,
-    postId: Long? = null,
-    subPostId: Long? = null,
-    replyUserId: Long? = null,
-    replyUserName: String? = null,
-    replyUserPortrait: String? = null,
-    tbs: String? = null,
     isDialog: Boolean = false,
 ) {
     val activeUid = LocalAccount.current?.uid
-    val draftOwnerUid = remember { activeUid }
-    if (draftOwnerUid != activeUid) {
+    val ownerUid = remember { activeUid }
+    if (ownerUid != activeUid) {
         LaunchedEffect(activeUid) { onBack() }
         return
     }
-    val hash = replyDraftKey(draftOwnerUid, forumId, threadId, postId, subPostId)
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val curTbs = remember(tbs) { tbs ?: AccountUtil.getAccountInfo { this.tbs }.orEmpty() }
-
-    val isUploading by viewModel.uiState.collectPartialAsState(
-        prop1 = ReplyUiState::isUploading,
-        initial = false
-    )
-    val isSending by viewModel.uiState.collectPartialAsState(
-        prop1 = ReplyUiState::isSending,
-        initial = false
-    )
-    val isReplying by remember { derivedStateOf { isUploading || isSending } }
-    val replySuccess by viewModel.uiState.collectPartialAsState(
-        prop1 = ReplyUiState::replySuccess,
-        initial = false
-    )
-    val curKeyboardType by viewModel.uiState.collectPartialAsState(
-        prop1 = ReplyUiState::replyPanelType,
-        initial = NONE
-    )
-    val selectedImageList by viewModel.uiState.collectPartialAsState(
-        prop1 = ReplyUiState::selectedImageList,
-        initial = persistentListOf()
-    )
-    val isOriginImage by viewModel.uiState.collectPartialAsState(
-        prop1 = ReplyUiState::isOriginImage,
-        initial = false
-    )
-
-    val replyType by viewModel.uiState.collectPartialAsState(
-        prop1 = ReplyUiState::replyType,
-        initial = NONE
-    )
-    val isTopicThread = replyType == ReplyType.TOPIC_THREAD
-    //threadId为0时切换为发主题帖
-    if (forumId != 0L && threadId == 0L) viewModel.send(ReplyUiIntent.SwitchReplyType(ReplyType.TOPIC_THREAD))
-    val keyboardController = LocalSoftwareKeyboardController.current
-    var initialText by remember { mutableStateOf("") }
-    var threadTitle by remember { mutableStateOf("") }
-    // 发主题时可选择「仅自己可见」（is_hide）
-    var isHidePrivate by remember { mutableStateOf(true) }
-    var waitEditTextToSet by remember { mutableStateOf(false) }
-    var editTextView by remember { mutableStateOf<UndoableEditText?>(null) }
-    fun getText(): String {
-        return editTextView?.text?.toString().orEmpty()
+    val draftKey = args.draftKey(ownerUid)
+    key(draftKey) {
+        ReplyEditor(
+            args, ownerUid, draftKey, onBack, isDialog,
+            viewModel = hiltViewModel(key = draftKey)
+        )
     }
+}
 
-    fun setText(text: String) {
-        if (editTextView != null) {
-            editTextView?.setText(StringUtil.getEmoticonContent(editTextView!!, text))
-            editTextView?.setSelection(text.length)
-        } else {
-            initialText = text
-            waitEditTextToSet = true
-        }
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReplyEditor(
+    args: ReplyArgs,
+    ownerUid: String?,
+    draftKey: String,
+    onBack: () -> Unit,
+    isDialog: Boolean,
+    viewModel: ReplyViewModel,
+) {
+    val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val editorId = rememberSaveable { UUID.randomUUID().toString() }
+    val isReplying = viewModel.sending
+    val draft = viewModel.draft
+    val isTopicThread = args.isTopicThread
+    val textLength = draft.text.length
+    val topTitle = stringResource(if (isTopicThread) R.string.title_thread else R.string.title_reply)
+    val editorHint = when {
+        isTopicThread -> stringResource(R.string.tip_thread_content)
+        args.subPostId != null && args.subPostId != 0L && args.replyUserName != null ->
+            stringResource(R.string.hint_reply, args.replyUserName)
+        else -> stringResource(R.string.tip_reply)
+    }
+    var curKeyboardType by remember { mutableStateOf(NONE) }
+    var editTextView by remember { mutableStateOf<UndoableEditText?>(null) }
+    LaunchedEffect(viewModel) { viewModel.restore(draftKey) }
+    LaunchedEffect(viewModel.result) {
+        val result = viewModel.result ?: return@LaunchedEffect
+        viewModel.consumeResult()
+        context.toastShort(result.message)
+        if (result.closeEditor == editorId && !viewModel.draft.hasContent) onBack()
     }
 
     fun insertEmoticon(text: String) {
         editTextView?.apply {
-            val start = selectionStart
+            val start = selectionStart.coerceIn(0, length())
             this.text?.insert(start, text)
             this.setText(StringUtil.getEmoticonContent(this, this.text))
             setSelection(start + text.length)
-        }
-    }
-
-    val curTextFlow = remember { MutableStateFlow("") }
-    val curText by curTextFlow.collectAsState()
-    var draftLoaded by remember(hash) { mutableStateOf(false) }
-    var editedWhileLoading by remember(hash) { mutableStateOf(false) }
-    LaunchedEffect(hash) {
-        try {
-            val draft = DatabaseUtil.getDraft(hash)
-            if (!editedWhileLoading && draft != null) setText(draft.content)
-        } catch (_: android.database.SQLException) {
-            context.toastShort(R.string.message_reply_draft_load_failed)
-        } finally {
-            draftLoaded = true
-            if (editedWhileLoading) DatabaseUtil.updateDraft(hash, curTextFlow.value)
-        }
-    }
-    val textLength by remember { derivedStateOf { curText.length } }
-    val isTextEmpty by remember { derivedStateOf { curText.isEmpty() } }
-    var topTitle = when (replyType) {
-        ReplyType.TOPIC_THREAD -> context.getString(R.string.title_thread)
-        else -> context.getString(R.string.title_reply)
-    }
-    LaunchedEffect(replyType) {
-        topTitle = when (replyType) {
-            ReplyType.TOPIC_THREAD -> context.getString(R.string.title_thread)
-            else -> context.getString(R.string.title_reply)
-        }
-    }
-    LaunchedEffect(replyType, editTextView) {
-        editTextView?.hint = when {
-            replyType == ReplyType.TOPIC_THREAD -> context.getString(R.string.tip_thread_content)
-            subPostId != null && subPostId != 0L && replyUserName != null ->
-                context.getString(R.string.hint_reply, replyUserName)
-            else -> context.getString(R.string.tip_reply)
-        }
-    }
-    viewModel.onEvent<ReplyUiEvent.ReplySuccess> {
-        if (it.expInc.isEmpty()) {
-            context.toastShort(R.string.toast_add_thread_success_default)
-        } else {
-            context.toastShort(R.string.toast_reply_success, it.expInc)
-        }
-        coroutineScope.launch {
-            DatabaseUtil.updateDraft(hash, "")
-            onBack()
-        }
-    }
-
-    var waitUploadSuccessToSend by remember { mutableStateOf(false) }
-    viewModel.onEvent<ReplyUiEvent.UploadSuccess> {
-        if (waitUploadSuccessToSend) {
-            waitUploadSuccessToSend = false
-            val imageContent = it.resultList
-                .joinToString("\n") { image ->
-                    "#(pic,${image.picId ?: 0},${image.picInfo?.originPic?.width ?: 0},${image.picInfo?.originPic?.height ?: 0})"
-                }
-            viewModel.send(
-                ReplyUiIntent.Send(
-                    "${getText()}\n$imageContent",
-                    forumId,
-                    forumName,
-                    threadId,
-                    curTbs,
-                    title = threadTitle.takeIf { isTopicThread },
-                    postId,
-                    subPostId,
-                    replyUserId,
-                    isHide = if (isHidePrivate) 1 else 0,
-                )
-            )
         }
     }
 
@@ -422,14 +281,12 @@ internal fun ReplyPageContent(
                 closingPanel = true
                 startClosingAnimation = false
             }
-            viewModel.send(ReplyUiIntent.SwitchPanel(NONE))
+            curKeyboardType = NONE
         } else {
             hideKeyboard()
-            viewModel.send(ReplyUiIntent.SwitchPanel(type))
+            curKeyboardType = type
         }
     }
-
-
 
     val density = LocalDensity.current
     val imeInset = WindowInsets.ime
@@ -498,46 +355,14 @@ internal fun ReplyPageContent(
         }
     }
 
-    val canSend by remember { derivedStateOf { !isTextEmpty || selectedImageList.isNotEmpty() } }
-
+    val canSend = draft.canSend && !isReplying
     val glass = LocalFlowDesign.current == FlowDesign.Glass
-    val submit: () -> Unit = {
-        val replyContent = if (subPostId == null || subPostId == 0L) {
-            getText()
-        } else {
-            "回复 #(reply, ${replyUserPortrait}, ${replyUserName}) :${getText()}"
-        }
-        if (selectedImageList.isEmpty()) {
-            viewModel.send(
-                ReplyUiIntent.Send(
-                    content = replyContent,
-                    forumId = forumId,
-                    forumName = forumName,
-                    threadId = threadId,
-                    tbs = curTbs,
-                    title = threadTitle.takeIf { isTopicThread },
-                    postId = postId,
-                    subPostId = subPostId,
-                    replyUserId = replyUserId,
-                    isHide = if (isHidePrivate) 1 else 0
-                )
-            )
-        } else {
-            waitUploadSuccessToSend = true
-            viewModel.send(
-                ReplyUiIntent.UploadImages(
-                    forumName,
-                    selectedImageList,
-                    isOriginImage
-                )
-            )
-        }
-    }
+    val submit: () -> Unit = { viewModel.submit(ownerUid, args, editorId) }
 
     var didAutoShowKeyboard by remember { mutableStateOf(false) }
     val textFieldScrollState = rememberScrollState()
 
-    val composerColors = androidx.compose.material3.MaterialTheme.colorScheme
+    val composerColors = MaterialTheme.colorScheme
     val editorShape = if (glass) com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes.group else FlowShapes.item
     val editorSurface = if (glass) composerColors.surfaceContainerLow else composerColors.surfaceContainerHighest
     val parentModifier = Modifier.fillMaxWidth()
@@ -546,11 +371,6 @@ internal fun ReplyPageContent(
 
     Column(
         modifier = parentModifier
-//            .onFirstVisible() {
-//                if (editTextView != null) {
-//                    showKeyboard()
-//                }
-//            }
             .onVisibilityChanged { visibility ->
                 if (!didAutoShowKeyboard && editTextView != null && curKeyboardType == NONE && visibility) {
                     didAutoShowKeyboard = true
@@ -559,8 +379,7 @@ internal fun ReplyPageContent(
                 if (imeAnimationEnd && (!visibility && imeAnimationTargetHeight > 10)) {
                     hideKeyboard()
                 }
-            }
-,
+            },
         verticalArrangement = Arrangement.Bottom
     ) {
         if (glass) {
@@ -573,35 +392,34 @@ internal fun ReplyPageContent(
                 IconButton(onClick = onBack, enabled = !isReplying) {
                     Icon(Icons.Rounded.Close, stringResource(R.string.btn_close), tint = composerColors.onSurfaceVariant)
                 }
-                Text(topTitle, Modifier.weight(1f), style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                Text(topTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                     color = composerColors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (textLength > 0 || isTopicThread) Row(
+        if (draft.hasContent || isTopicThread) Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            if (textLength > 0) {
+            if (draft.hasContent) {
                 Text(
                     text = stringResource(R.string.button_clear_draft),
                     color = ExtendedTheme.colors.textSecondary,
-                    style = MaterialTheme.typography.caption,
+                    style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable {
-                        editTextView?.setText("")
-                        DatabaseUtil.updateDraft(hash, "")
+                        viewModel.edit(draftKey) { ReplyDraft() }
                     }.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
             if (isTopicThread) {
                 Text(
                     text = stringResource(id = R.string.title_only_self_visible),
-                    style = MaterialTheme.typography.caption,
+                    style = MaterialTheme.typography.bodySmall,
                     color = ExtendedTheme.colors.textSecondary
                 )
                 Switch(
-                    checked = isHidePrivate,
-                    onCheckedChange = { isHidePrivate = it },
+                    checked = draft.privateThread,
+                    onCheckedChange = { onlyMe -> viewModel.edit(draftKey) { copy(privateThread = onlyMe) } },
                     modifier = Modifier
                         .padding(start = 4.dp, end = 8.dp)
                         .scale(0.8f)
@@ -609,19 +427,19 @@ internal fun ReplyPageContent(
             }
             Text(
                 text = "$textLength",
-                style = MaterialTheme.typography.caption,
+                style = MaterialTheme.typography.bodySmall,
                 color = ExtendedTheme.colors.textSecondary
             )
         }
         if (isTopicThread) {
             BaseTextField(
-                value = threadTitle,
-                onValueChange = { if (it.length <= 31) threadTitle = it },
+                value = draft.title,
+                onValueChange = { title -> if (title.length <= 31) viewModel.edit(draftKey) { copy(title = title) } },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 singleLine = true,
-                textStyle = androidx.compose.material3.MaterialTheme.typography.titleLarge.copy(
+                textStyle = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp,
                 ),
@@ -631,7 +449,7 @@ internal fun ReplyPageContent(
                 placeholder = {
                     Text(
                         text = stringResource(id = R.string.hint_thread_title),
-                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
                         color = ExtendedTheme.colors.textSecondary,
                     )
                 },
@@ -662,6 +480,12 @@ internal fun ReplyPageContent(
                         view.setTextColor(editorTextColor)
                         view.setHintTextColor(editorHintColor)
                         view.setLinkTextColor(editorLinkColor)
+                        view.hint = editorHint
+                        val text = viewModel.draft.text
+                        if (view.text?.toString() != text) {
+                            view.setText(StringUtil.getEmoticonContent(view, text))
+                            view.setSelection(view.length())
+                        }
                     },
                     factory = { ctx ->
                         (View.inflate(
@@ -670,30 +494,17 @@ internal fun ReplyPageContent(
                             null
                         ) as UndoableEditText).apply {
                             editTextView = this
-                            hint = when {
-                                isTopicThread -> ctx.getString(R.string.tip_thread_content)
-                                subPostId != null && subPostId != 0L && replyUserName != null ->
-                                    ctx.getString(R.string.hint_reply, replyUserName)
-                                else -> ctx.getString(R.string.tip_reply)
-                            }
+                            // Room owns draft restoration. A saved AndroidView must not overwrite it.
+                            isSaveEnabled = false
                             setOnFocusChangeListener { _, hasFocus ->
                                 if (hasFocus) {
                                     switchToPanel(NONE)
                                 }
                             }
-                            addTextChangedListener(
-                                afterTextChanged = {
-                                    val text = it?.toString().orEmpty()
-                                    curTextFlow.value = text
-                                    if (draftLoaded && !replySuccess) DatabaseUtil.updateDraft(hash, text)
-                                    else if (!draftLoaded) editedWhileLoading = true
-                                }
-                            )
-                            if (waitEditTextToSet) {
-                                waitEditTextToSet = false
-                                this.setText(StringUtil.getEmoticonContent(this, initialText))
-                                this.setSelection(initialText.length)
-                            }
+                            addTextChangedListener(afterTextChanged = {
+                                val text = it?.toString().orEmpty()
+                                viewModel.edit(draftKey) { copy(text = text) }
+                            })
                         }
                     },
                     modifier = Modifier
@@ -701,23 +512,6 @@ internal fun ReplyPageContent(
                         .wrapContentHeight(align = Alignment.Top)
                 )
             }
-//            BaseTextField(
-//                value = text,
-//                onValueChange = { text = it },
-//                modifier = Modifier
-//                    .fillMaxWidth()
-//                    .padding(16.dp)
-//                    .requiredHeightIn(min = minResult, max = maxResult)
-//                    .focusRequester(focusRequester)
-//                    .verticalScroll(textFieldScrollState)
-//                    .onFocusChanged {
-//                        Log.i("ReplyPage", "onFocusChanged: $it")
-//                        if (it.hasFocus) {
-//                            switchToKeyboard(NONE)
-//                        }
-//                    },
-//                placeholder = { Text(text = stringResource(id = R.string.tip_reply)) },
-//            )
         }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -728,18 +522,8 @@ internal fun ReplyPageContent(
                 glass, curKeyboardType == EMOJI, !isReplying, true, 0
             ) { switchToPanel(EMOJI) }
             ComposerTool(
-                glass, curKeyboardType == IMAGE, !isReplying, false, selectedImageList.size
+                glass, curKeyboardType == IMAGE, !isReplying, false, draft.imageUris.size
             ) { switchToPanel(IMAGE) }
-//            IconButton(
-//                onClick = { switchToPanel(VOICE) },
-//                modifier = Modifier.size(24.dp)
-//            ) {
-//                Icon(
-//                    imageVector = Icons.Outlined.KeyboardVoice,
-//                    contentDescription = stringResource(id = R.string.insert_voice),
-//                    modifier = Modifier.size(24.dp)
-//                )
-//            }
             Spacer(modifier = Modifier.weight(1f))
             if (!glass && isReplying) {
                 PlatformLoading(
@@ -757,11 +541,6 @@ internal fun ReplyPageContent(
                 }
             }
         }
-//        Spacer(
-//            modifier = Modifier
-//                .fillMaxWidth()
-//                .windowInsetsPadding(WindowInsets.ime)
-//        )
         if (curKeyboardType != NONE) {
             Column(modifier = Modifier.height(panelHeight)) {
                 when (curKeyboardType) {
@@ -781,16 +560,18 @@ internal fun ReplyPageContent(
 
                     IMAGE -> {
                         ImagePanel(
-                            selectedImages = selectedImageList,
+                            selectedImages = draft.imageUris,
                             onNewImageSelected = { uris ->
-                                viewModel.send(ReplyUiIntent.AddImage(uris.map { it.toString() }))
+                                viewModel.edit(draftKey) {
+                                    copy(imageUris = appendReplyImages(imageUris, uris.map { it.toString() }))
+                                }
                             },
-                            onRemoveImage = {
-                                viewModel.send(ReplyUiIntent.RemoveImage(it))
+                            onRemoveImage = { index ->
+                                viewModel.edit(draftKey) { copy(imageUris = removeReplyImage(imageUris, index)) }
                             },
-                            isOriginImage = isOriginImage,
-                            onIsOriginImageChange = {
-                                viewModel.send(ReplyUiIntent.ToggleIsOriginImage(it))
+                            isOriginImage = draft.originalImages,
+                            onIsOriginImageChange = { original ->
+                                viewModel.edit(draftKey) { copy(originalImages = original) }
                             },
                             modifier = Modifier
                                 .padding(16.dp, 8.dp)
@@ -810,23 +591,13 @@ internal fun ReplyPageContent(
         }
     }
 
-//    DisposableEffect(Unit) {
-//        if (editTextView != null) {
-//            showKeyboard()
-//        }
-//
-//        onDispose {
-//            if (editTextView != null) {
-//                hideKeyboard()
-//            }
-//        }
-//    }
-
     fun getDispatchUri(): Uri {
+        val postId = args.postId
+        val threadId = args.threadId
         return if (postId != null) {
-            Uri.parse("com.baidu.tieba://unidispatch/pb?obj_locate=comment_lzl_cut_guide&obj_source=wise&obj_name=index&obj_param2=chrome&has_token=0&qd=scheme&refer=tieba.baidu.com&wise_sample_id=3000232_2&hightlight_anchor_pid=${postId}&is_anchor_to_comment=1&comment_sort_type=0&fr=bpush&tid=${threadId}")
+            "com.baidu.tieba://unidispatch/pb?obj_locate=comment_lzl_cut_guide&obj_source=wise&obj_name=index&obj_param2=chrome&has_token=0&qd=scheme&refer=tieba.baidu.com&wise_sample_id=3000232_2&hightlight_anchor_pid=${postId}&is_anchor_to_comment=1&comment_sort_type=0&fr=bpush&tid=${threadId}".toUri()
         } else {
-            Uri.parse("com.baidu.tieba://unidispatch/pb?obj_locate=pb_reply&obj_source=wise&obj_name=index&obj_param2=chrome&has_token=0&qd=scheme&refer=tieba.baidu.com&wise_sample_id=3000232_2-99999_9&fr=bpush&tid=${threadId}")
+            "com.baidu.tieba://unidispatch/pb?obj_locate=pb_reply&obj_source=wise&obj_name=index&obj_param2=chrome&has_token=0&qd=scheme&refer=tieba.baidu.com&wise_sample_id=3000232_2-99999_9&fr=bpush&tid=${threadId}".toUri()
         }
     }
 
@@ -883,7 +654,6 @@ internal fun ReplyPageContent(
     }
 }
 
-// TODO: 将软键盘状态相关逻辑抽离出来
 @Destination(style = DestinationStyleBottomSheet::class)
 @Composable
 fun ReplyPage(
@@ -897,20 +667,13 @@ fun ReplyPage(
     replyUserName: String? = null,
     replyUserPortrait: String? = null,
     tbs: String? = null,
-    viewModel: ReplyViewModel = pageViewModel(),
 ) {
     ReplyPageContent(
-        viewModel = viewModel,
+        args = ReplyArgs(
+            forumId, forumName, threadId, postId, subPostId,
+            replyUserId, replyUserName, replyUserPortrait, tbs
+        ),
         onBack = { navigator.navigateUp() },
-        forumId = forumId,
-        forumName = forumName,
-        threadId = threadId,
-        postId = postId,
-        subPostId = subPostId,
-        replyUserId = replyUserId,
-        replyUserName = replyUserName,
-        replyUserPortrait = replyUserPortrait,
-        tbs = tbs
     )
 }
 
@@ -1037,7 +800,7 @@ private fun MemeEmoticonGrid(
         ) {
             Text(
                 text = stringResource(id = R.string.tip_meme_empty),
-                style = MaterialTheme.typography.body2,
+                style = MaterialTheme.typography.bodyMedium,
                 color = ExtendedTheme.colors.textSecondary
             )
         }
@@ -1120,7 +883,7 @@ private fun MemePreviewPopup(
         Surface(
             shape = com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.panel,
             color = ExtendedTheme.colors.windowBackground,
-            elevation = 8.dp,
+            shadowElevation = 8.dp,
         ) {
             AsyncImage(
                 imageUri = state.meme.thumbnail?.takeIf { it.isNotEmpty() } ?: state.meme.picUrl,
@@ -1158,17 +921,17 @@ private class MemePreviewPositionProvider(
 
 @Composable
 private fun ImagePanel(
-    selectedImages: ImmutableList<String>,
+    selectedImages: List<String>,
     onNewImageSelected: (List<Uri>) -> Unit,
     onRemoveImage: (Int) -> Unit,
     isOriginImage: Boolean,
     onIsOriginImageChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val id = androidx.compose.runtime.saveable.rememberSaveable { UUID.randomUUID().toString() }
+    val id = rememberSaveable { UUID.randomUUID().toString() }
     val glass = LocalFlowDesign.current == FlowDesign.Glass
     val shape = if (glass) FlowGlassShapes.control else FlowShapes.item
-    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val coroutineScope = rememberCoroutineScope()
     onGlobalEvent<GlobalEvent.SelectedImages>(
         coroutineScope,
@@ -1188,9 +951,6 @@ private fun ImagePanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-//            item {
-//                Spacer(modifier = Modifier.width(16.dp))
-//            }
             itemsIndexed(selectedImages) { index, imageUri ->
                 Box(Modifier.clip(shape)) {
                     AsyncImage(
@@ -1278,7 +1038,7 @@ private fun GlassComposeHeader(
 private fun ComposerTool(
     glass: Boolean, active: Boolean, enabled: Boolean, emoji: Boolean, count: Int, onClick: () -> Unit
 ) {
-    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val shape = if (glass) CircleShape else FlowShapes.item
     val background = when {
         active && glass -> colors.primary
@@ -1310,8 +1070,8 @@ private fun ComposerTool(
             role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center) {
         BadgedBox(badge = {
-            if (count > 0) Badge(backgroundColor = colors.primary, contentColor = colors.onPrimary) {
-                Text(count.toString(), style = MaterialTheme.typography.caption)
+            if (count > 0) Badge(containerColor = colors.primary, contentColor = colors.onPrimary) {
+                Text(count.toString(), style = MaterialTheme.typography.bodySmall)
             }
         }) {
             Icon(icon, stringResource(description), tint = tint)

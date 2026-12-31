@@ -109,6 +109,7 @@ fun HabitSettingsPage(
         },
     ) { paddingValues ->
         val context = LocalContext.current
+        val resources = androidx.compose.ui.platform.LocalResources.current
         // 设置搜索锚点定位
         val listState = rememberLazyListState()
         var initialAnchorHandled by androidx.compose.runtime.saveable.rememberSaveable(anchor) { mutableStateOf(false) }
@@ -185,11 +186,11 @@ fun HabitSettingsPage(
                         enabled = isPhotoPickerAvailable(),
                         summaryProvider = { checked ->
                             if (!isPhotoPickerAvailable()) {
-                                context.getString(R.string.summary_photo_picker_not_supported)
+                                resources.getString(R.string.summary_photo_picker_not_supported)
                             } else if (checked) {
-                                context.getString(R.string.summary_do_not_use_photo_picker)
+                                resources.getString(R.string.summary_do_not_use_photo_picker)
                             } else {
-                                context.getString(R.string.summary_use_photo_picker)
+                                resources.getString(R.string.summary_use_photo_picker)
                             }
                         },
                     )

@@ -145,6 +145,7 @@ private fun SearchPageContent(
     viewModel: SearchViewModel,
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val searchHistories by viewModel.uiState.collectPartialAsState(
         prop1 = SearchUiState::searchHistories,
         initial = persistentListOf()
@@ -234,9 +235,9 @@ private fun SearchPageContent(
                     },
                     supportSort = true,
                     sortTypes = persistentMapOf(
-                        context.getString(R.string.title_search_order_new) to SearchThreadSortType.SORT_TYPE_NEWEST,
-                        context.getString(R.string.title_search_order_old) to SearchThreadSortType.SORT_TYPE_OLDEST,
-                        context.getString(R.string.title_search_order_relevant) to SearchThreadSortType.SORT_TYPE_RELATIVE,
+                        resources.getString(R.string.title_search_order_new) to SearchThreadSortType.SORT_TYPE_NEWEST,
+                        resources.getString(R.string.title_search_order_old) to SearchThreadSortType.SORT_TYPE_OLDEST,
+                        resources.getString(R.string.title_search_order_relevant) to SearchThreadSortType.SORT_TYPE_RELATIVE,
                     ),
                     selectedSortType = { searchThreadSortType },
                     onSelectedSortTypeChange = { searchThreadSortType = it }

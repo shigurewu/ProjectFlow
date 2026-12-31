@@ -131,6 +131,7 @@ fun BlockListPage(
     }
 
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val pagerMotion = com.huanchengfly.tieba.post.ui.theme.flow.rememberFlowPagerMotion()
     val pagerState = rememberPagerState { 2 }
     val coroutineScope = rememberCoroutineScope()
@@ -183,8 +184,8 @@ fun BlockListPage(
         viewModel.onEvent<BlockListUiEvent.Success> {
             snackBarHostState.showSnackbar(
                 when (it) {
-                    is BlockListUiEvent.Success.Add -> context.getString(R.string.toast_add_success)
-                    is BlockListUiEvent.Success.Delete -> context.getString(R.string.toast_delete_success)
+                    is BlockListUiEvent.Success.Add -> resources.getString(R.string.toast_add_success)
+                    is BlockListUiEvent.Success.Delete -> resources.getString(R.string.toast_delete_success)
                 }
             )
         }

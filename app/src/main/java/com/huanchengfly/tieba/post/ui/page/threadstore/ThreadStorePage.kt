@@ -25,11 +25,11 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
 import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.LocalContentColor
-import androidx.compose.material.Icon
-import androidx.compose.material.IconButton
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Text
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.pullrefresh.pullRefresh
@@ -37,6 +37,7 @@ import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material.rememberScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -63,12 +65,12 @@ import androidx.compose.ui.unit.sp
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.ThreadStoreBean
-import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.onEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.dpToPxFloat
 import com.huanchengfly.tieba.post.pxToSp
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
+import com.huanchengfly.tieba.post.ui.page.PageRetryNotice
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.page.thread.ThreadPageFrom
@@ -157,38 +159,24 @@ fun ThreadStorePage(
     }
 
     LazyLoad(loaded = viewModel.initialized) {
-        viewModel.send(ThreadStoreUiIntent.Refresh)
-        viewModel.initialized = true
+        viewModel.initialize(listOf(ThreadStoreUiIntent.Refresh))
     }
-    val isRefreshing by viewModel.uiState.collectPartialAsState(
-        prop1 = ThreadStoreUiState::isRefreshing,
-        initial = false
-    )
-    val isLoadingMore by viewModel.uiState.collectPartialAsState(
-        prop1 = ThreadStoreUiState::isLoadingMore,
-        initial = false
-    )
-    val hasMore by viewModel.uiState.collectPartialAsState(
-        prop1 = ThreadStoreUiState::hasMore,
-        initial = true
-    )
-    val currentPage by viewModel.uiState.collectPartialAsState(
-        prop1 = ThreadStoreUiState::currentPage,
-        initial = 0
-    )
-    val data by viewModel.uiState.collectPartialAsState(
-        prop1 = ThreadStoreUiState::data,
-        initial = emptyList()
-    )
-    val error by viewModel.uiState.collectPartialAsState(
-        prop1 = ThreadStoreUiState::error,
-        initial = null
-    )
+    val ui by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val resources = LocalResources.current
+    fun loadMore() {
+        if (!hasQuery && ui.hasMore && !ui.isRefreshing && !ui.isLoadingMore) {
+            viewModel.send(ThreadStoreUiIntent.LoadMore(ui.currentPage + 1, ui.generation))
+        }
+    }
+    LaunchedEffect(hasQuery, ui.generation, ui.isRefreshing) {
+        // After a deletion, the final partially loaded server page may have shifted.
+        if (ui.removed.isNotEmpty()) loadMore()
+    }
     val scaffoldState = rememberScaffoldState()
     viewModel.onEvent<ThreadStoreUiEvent.Delete.Failure> {
         scaffoldState.snackbarHostState.showSnackbar(
-            context.getString(
+            resources.getString(
                 R.string.delete_store_failure,
                 it.errorMsg
             )
@@ -196,20 +184,21 @@ fun ThreadStorePage(
     }
     viewModel.onEvent<ThreadStoreUiEvent.Delete.Success> {
         if (searchOpen) {
+            indexedFavorites = emptyList()
             searchResult = null
             searchGeneration++
         }
-        scaffoldState.snackbarHostState.showSnackbar(context.getString(R.string.delete_store_success))
+        scaffoldState.snackbarHostState.showSnackbar(resources.getString(R.string.delete_store_success))
     }
     MyScaffold(
-        backgroundColor = androidx.compose.material.MaterialTheme.colors.background,
+        backgroundColor = MaterialTheme.colorScheme.background,
         scaffoldState = scaffoldState,
         topBar = {
             TitleCentredToolbar(
                 title = {
                     Text(
                         text = stringResource(id = R.string.title_my_collect),
-                        fontWeight = FontWeight.Bold, style = MaterialTheme.typography.h6
+                        fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge
                     )
                 },
                 navigationIcon = {
@@ -243,15 +232,16 @@ fun ThreadStorePage(
             )
         }
     ) { contentPaddings ->
-        val visibleFavorites = if (hasQuery) matchingFavorites else data
-        val visibleError = if (hasQuery) searchResult?.exceptionOrNull() else error?.let { (e) -> e }
-        val refreshing = if (hasQuery) searchResult == null else isRefreshing
+        val visibleFavorites = if (hasQuery) matchingFavorites else ui.data
+        val visibleError = if (hasQuery) searchResult?.exceptionOrNull() else ui.error?.item ?: ui.appendError
+        val refreshing = if (hasQuery) searchResult == null else ui.isRefreshing
         val refresh: () -> Unit = {
             if (hasQuery) {
                 searchResult = null
                 searchGeneration++
             } else viewModel.send(ThreadStoreUiIntent.Refresh)
         }
+        if (!hasQuery && visibleFavorites.isNotEmpty()) PageRetryNotice(ui.appendError, ::loadMore)
         StateScreen(
             isEmpty = visibleFavorites.isEmpty(),
             isError = visibleError != null && (!hasQuery || visibleFavorites.isEmpty()),
@@ -292,12 +282,11 @@ fun ThreadStorePage(
 
             FlowRefreshBox(pullRefreshState, refreshing, modifier = Modifier.pullRefresh(pullRefreshState)) {
                 LoadMoreLayout(
-                    isLoading = !hasQuery && isLoadingMore,
-                    onLoadMore = {
-                        if (!hasQuery) viewModel.send(ThreadStoreUiIntent.LoadMore(currentPage + 1))
-                    },
-                    enableLoadMore = !hasQuery,
-                    loadEnd = !hasMore,
+                    isLoading = !hasQuery && ui.isLoadingMore,
+                    onLoadMore = ::loadMore,
+                    enableLoadMore = !hasQuery && !ui.isRefreshing && !ui.isLoadingMore,
+                    preloadCount = if (visibleError == null) 3 else 0,
+                    loadEnd = !ui.hasMore,
                     lazyListState = lazyListState
                 ) {
                     MyLazyColumn(state = lazyListState) {
@@ -306,7 +295,7 @@ fun ThreadStorePage(
                                 text = if (visibleError == null) stringResource(R.string.message_favorites_indexing, indexedFavorites.size)
                                 else stringResource(R.string.message_favorites_search_retry, indexedFavorites.size),
                                 color = ExtendedTheme.colors.textSecondary,
-                                style = MaterialTheme.typography.caption,
+                                style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.fillMaxWidth()
                                     .then(if (visibleError != null) Modifier.clickable(onClick = refresh) else Modifier)
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -321,21 +310,22 @@ fun ThreadStorePage(
                                 last = index == visibleFavorites.lastIndex,
                                 info = info,
                                 onUserClick = {
-                                    info.author.lzUid?.let {
-                                        navigator.navigate(UserProfilePageDestination(it.toLong()))
+                                    info.author.lzUid?.toLongOrNull()?.let {
+                                        navigator.navigate(UserProfilePageDestination(it))
                                     }
                                 },
-                                onClick = {
+                                onClick = openThread@{
+                                    val threadId = info.threadId.toLongOrNull() ?: return@openThread
                                     navigator.navigate(
                                         ThreadPageDestination(
-                                            threadId = info.threadId.toLong(),
-                                            postId = info.markPid.toLong(),
+                                            threadId = threadId,
+                                            postId = info.markPid.toLongOrNull() ?: 0L,
                                             seeLz = context.appPreferences.collectThreadSeeLz,
                                             sortType = if(context.appPreferences.collectThreadDescSort) ThreadSortType.SORT_TYPE_DESC else ThreadSortType.SORT_TYPE_DEFAULT,
                                             from = ThreadPageFrom.FROM_STORE,
                                             extra = ThreadPageFromStoreExtra(
-                                                maxPid = info.maxPid.toLong(),
-                                                maxFloor = info.postNo.toInt()
+                                                maxPid = info.maxPid.toLongOrNull() ?: 0L,
+                                                maxFloor = info.postNo.toIntOrNull() ?: 0
                                             )
                                         )
                                     )
@@ -349,7 +339,7 @@ fun ThreadStorePage(
                                 }
                             )
                         }
-                        if (!hasQuery && visibleError != null && !refreshing) {
+                        if (!hasQuery && ui.error != null && !refreshing) {
                             item("favorites_retry") {
                                 PlatformInlineAction(onClick = refresh, modifier = Modifier.fillMaxWidth()) {
                                     Text(stringResource(R.string.tip_favorites_retry))

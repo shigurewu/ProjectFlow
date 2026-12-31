@@ -36,10 +36,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
 import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.Icon
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Surface
-import androidx.compose.material.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ViewAgenda
@@ -708,7 +707,7 @@ fun EmptyScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                 ) {
-                    Text(text = stringResource(id = R.string.button_login))
+                    Text(text = stringResource(id = R.string.button_login), color = ExtendedTheme.colors.onAccent)
                 }
             }
             if (canOpenExplore) {
@@ -717,7 +716,7 @@ fun EmptyScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                 ) {
-                    Text(text = stringResource(id = R.string.button_go_to_explore))
+                    Text(text = stringResource(id = R.string.button_go_to_explore), color = ExtendedTheme.colors.primary)
                 }
             }
         },

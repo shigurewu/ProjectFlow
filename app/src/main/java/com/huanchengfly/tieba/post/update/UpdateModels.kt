@@ -21,6 +21,7 @@ data class GitHubAsset(
     val name: String,
     @SerialName("browser_download_url") val downloadUrl: String,
     val size: Long = 0L,
+    val digest: String? = null,
 )
 
 /**
@@ -44,7 +45,7 @@ data class ReleaseInfo(
     val htmlUrl: String,
     val apk: ApkAsset?,
 ) {
-    data class ApkAsset(val name: String, val url: String, val size: Long)
+    data class ApkAsset(val name: String, val url: String, val size: Long, val digest: String? = null)
 }
 
 sealed interface CheckResult {

@@ -11,13 +11,13 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface HistoryDao {
-    @Query("SELECT * FROM history WHERE owner = :owner ORDER BY timestamp DESC, count DESC LIMIT 100")
+    @Query("SELECT * FROM history WHERE owner = :owner ORDER BY timestamp DESC, count DESC, id DESC LIMIT 100")
     suspend fun getAll(owner: String): List<History>
 
-    @Query("SELECT * FROM history WHERE owner = :owner AND type = :type ORDER BY timestamp DESC, count DESC LIMIT :pageSize OFFSET :offset")
+    @Query("SELECT * FROM history WHERE owner = :owner AND type = :type ORDER BY timestamp DESC, count DESC, id DESC LIMIT :pageSize OFFSET :offset")
     suspend fun getByType(owner: String, type: Int, pageSize: Int = 100, offset: Int = 0): List<History>
 
-    @Query("SELECT * FROM history WHERE owner = :owner AND type = :type ORDER BY timestamp DESC, count DESC LIMIT :pageSize OFFSET :offset")
+    @Query("SELECT * FROM history WHERE owner = :owner AND type = :type ORDER BY timestamp DESC, count DESC, id DESC LIMIT :pageSize OFFSET :offset")
     fun getFlowByType(owner: String, type: Int, pageSize: Int = 100, offset: Int = 0): Flow<List<History>>
 
     @Query("SELECT * FROM history WHERE owner = :owner AND type = :type AND data = :data LIMIT 1")

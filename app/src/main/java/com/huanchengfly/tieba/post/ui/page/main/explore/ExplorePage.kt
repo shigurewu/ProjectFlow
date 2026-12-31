@@ -1,11 +1,5 @@
 package com.huanchengfly.tieba.post.ui.page.main.explore
 
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.platform.LocalContext
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.floatPreferencesKey
-import com.huanchengfly.tieba.post.collectPreferenceAsState
-import com.huanchengfly.tieba.post.dataStore
 import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
 import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 import com.huanchengfly.tieba.post.ui.designsystem.glass.GlassLayer
@@ -22,14 +16,7 @@ import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
 import com.huanchengfly.tieba.post.ui.theme.flow.pixelHeader
 import com.huanchengfly.tieba.post.ui.common.anim.MotionTokens
 import androidx.compose.foundation.clickable
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,7 +28,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.LocalDiscoveryStream
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,14 +41,11 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.Icon
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Scaffold
+import androidx.compose.material3.Scaffold
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.Dp
 import com.huanchengfly.tieba.post.ui.widgets.compose.FlowSegmentedPill
 import com.huanchengfly.tieba.post.ui.widgets.compose.FlowSegment
-import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Favorite
@@ -70,7 +53,6 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -95,31 +77,23 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.util.fastForEachIndexed
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.emitGlobalEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
-import com.huanchengfly.tieba.post.ui.page.main.LocalTabReselect
 import com.huanchengfly.tieba.post.ui.page.main.explore.concern.ConcernPage
 import com.huanchengfly.tieba.post.ui.page.main.explore.hot.HotPage
 import com.huanchengfly.tieba.post.ui.page.main.explore.personalized.PersonalizedPage
-import com.huanchengfly.tieba.post.ui.page.main.home.SearchBox
+import com.huanchengfly.tieba.post.ui.page.main.home.HomeViewModel
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoadHorizontalPager
-import com.huanchengfly.tieba.post.ui.widgets.compose.Toolbar
-import com.huanchengfly.tieba.post.ui.widgets.compose.accountNavIconIfCompact
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
-import com.huanchengfly.tieba.post.utils.compose.calcStatusBarColor
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import kotlin.math.max
-import kotlin.math.min
 
 
 @Immutable
@@ -235,7 +209,7 @@ private fun GlassExploreHeader(progress: () -> Float, backdrop: com.kyant.backdr
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ExplorePage(onCompose: (() -> Unit)? = null) {
+fun ExplorePage(homeViewModel: HomeViewModel, onCompose: (() -> Unit)? = null) {
     val account = LocalAccount.current
     val navigator = LocalNavigator.current
     val density = LocalDensity.current
@@ -243,11 +217,9 @@ fun ExplorePage(onCompose: (() -> Unit)? = null) {
     val glassStrength = com.huanchengfly.tieba.post.ui.widgets.compose.glassSamplingStrength()
     val blurEnabled = glassDesign && glassStrength > 0f
 
-    val loggedIn = remember(account) { account != null }
-
-    val pages = remember(loggedIn) {
+    val pages = remember(account?.uid, homeViewModel) {
         listOfNotNull(
-            if (loggedIn) ExplorePageItem(
+            if (account != null) ExplorePageItem(
                 "concern",
                 icon = Icons.Rounded.Favorite,
                 { ConcernPage() }
@@ -255,7 +227,7 @@ fun ExplorePage(onCompose: (() -> Unit)? = null) {
             ExplorePageItem(
                 "personalized",
                 icon = Icons.Rounded.AutoAwesome,
-                { PersonalizedPage() }
+                { PersonalizedPage(homeViewModel) }
             ),
             ExplorePageItem(
                 "hot",
@@ -315,7 +287,8 @@ fun ExplorePage(onCompose: (() -> Unit)? = null) {
     val backdrop = if (blurEnabled) rememberLayerBackdrop { drawRect(colors.background); drawContent() } else null
 
     Scaffold(
-        backgroundColor = Color.Transparent,
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             val search: () -> Unit = { navigator.navigate(SearchPageDestination) }
             if (glassDesign) {

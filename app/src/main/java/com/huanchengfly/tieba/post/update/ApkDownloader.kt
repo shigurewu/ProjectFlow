@@ -10,6 +10,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,15 +31,11 @@ class ApkDownloader @Inject constructor(
     private val updatesDir: File
         get() = File(context.getExternalFilesDir(null) ?: context.filesDir, "updates")
 
-    /** 已下载完成的同名安装包（存在且非空才返回），供更新链路复用、避免重复下载。 */
-    fun cachedApk(fileName: String): File? =
-        File(updatesDir, fileName).takeIf { it.isFile && it.length() > 0 }
-
     /**
      * @param onProgress (已读字节, 总字节；总字节 <= 0 表示未知)
      * @return 下载完成的文件
      */
-    suspend fun download(url: String, fileName: String, onProgress: (Long, Long) -> Unit): File =
+    suspend fun download(asset: ReleaseInfo.ApkAsset, fileName: String, onProgress: (Long, Long) -> Unit): File =
         withContext(Dispatchers.IO) {
             val dir = updatesDir.apply { mkdirs() }
             // 下载前清理旧包与残留（保留本次目标文件，支持复用已下载的安装包）
@@ -48,9 +45,10 @@ class ApkDownloader @Inject constructor(
                 }
             }
             val target = File(dir, fileName)
+            if (target.matchesAsset(asset, cached = true)) return@withContext target
             val part = File(dir, "$fileName.part")
             val request = Request.Builder()
-                .url(url)
+                .url(asset.url)
                 .header("User-Agent", "ProjectFlow/${BuildConfig.VERSION_NAME}")
                 .build()
             val call = client.newCall(request)
@@ -60,7 +58,7 @@ class ApkDownloader @Inject constructor(
                         throw IOException("HTTP ${response.code}")
                     }
                     val body = response.body
-                    val total = body.contentLength()
+                    val total = asset.size.takeIf { it > 0 } ?: body.contentLength()
                     body.byteStream().use { input ->
                         part.outputStream().use { output ->
                             val buffer = ByteArray(64 * 1024)
@@ -77,6 +75,9 @@ class ApkDownloader @Inject constructor(
                         }
                     }
                 }
+                coroutineContext.ensureActive()
+                if (!part.matchesAsset(asset)) throw IOException("Incomplete or mismatched APK")
+                coroutineContext.ensureActive()
                 if (!part.renameTo(target)) {
                     throw IOException("Failed to rename ${part.name}")
                 }
@@ -100,4 +101,26 @@ class ApkDownloader @Inject constructor(
             }
         }
     }
+}
+
+/** Call on IO. Without any release metadata only a fresh download is eligible. */
+internal fun File.matchesAsset(asset: ReleaseInfo.ApkAsset, cached: Boolean = false): Boolean {
+    if (!isFile || length() <= 0 || (asset.size > 0 && asset.size != length())) return false
+    val digest = asset.digest?.takeIf { it.isNotBlank() } ?: return !cached || asset.size > 0
+    if (!digest.startsWith("sha256:", ignoreCase = true)) return false
+    val sha = MessageDigest.getInstance("SHA-256")
+    try {
+        inputStream().buffered().use { stream ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = stream.read(buffer)
+                if (count == -1) break
+                sha.update(buffer, 0, count)
+            }
+        }
+    } catch (_: IOException) {
+        return false
+    }
+    val actual = sha.digest().joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
+    return actual.equals(digest.substringAfter(':'), ignoreCase = true)
 }

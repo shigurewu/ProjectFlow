@@ -1,16 +1,18 @@
 package com.huanchengfly.tieba.post.arch
 
-import android.util.Log
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -34,7 +36,7 @@ abstract class BaseViewModel<
 
     val uiEventFlow: Flow<UiEvent> = _internalUiEventFlow
 
-    private val _intentFlow = MutableSharedFlow<Intent>()
+    private val intents = PageIntents<Intent>()
 
     private val initialState: State by lazy { createInitialState() }
 
@@ -43,12 +45,10 @@ abstract class BaseViewModel<
     protected abstract fun createInitialState(): State
     protected abstract fun createPartialChangeProducer(): PartialChangeProducer<Intent, PC, State>
 
-    val uiState = partialChangeProducer.toPartialChangeFlow(_intentFlow)
+    val uiState = partialChangeProducer.toPartialChangeFlow(intents.flow)
         .onEach {
-            Log.i("ViewModel", "partialChange $it")
             val event = dispatchEvent(it)
             if (event != null) {
-                Log.i("ViewModel", "event $event")
                 _internalUiEventFlow.emit(event)
             }
         }
@@ -62,20 +62,30 @@ abstract class BaseViewModel<
     protected open fun dispatchEvent(partialChange: PC): UiEvent? = null
 
     fun send(intent: Intent) {
-        Log.i("ViewModel", "send $intent")
-        viewModelScope.launch {
-            _intentFlow.emit(intent)
-        }
+        viewModelScope.launch { intents.send(intent) }
     }
 
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (javaClass != other?.javaClass) return false
+    fun initialize(initial: List<Intent>) {
+        if (initialized || initial.isEmpty()) return
+        initialized = true
+        if (!intents.initialize(initial)) initial.forEach(::send)
+    }
+}
 
-        other as BaseViewModel<*, *, *, *>
+// A producer may merge several independently subscribed intent filters. Only
+// declarative first loads are delivered to late filters. Never replay user actions.
+internal class PageIntents<I> {
+    private val initial = CompletableDeferred<List<I>>()
+    private val events = MutableSharedFlow<I>()
+    val flow: Flow<I> = events.onSubscription {
+        initial.await().forEach { emit(it) }
+    }
 
-        if (initialized != other.initialized) return false
+    fun initialize(values: List<I>) = initial.complete(values.toList())
 
-        return true
+    suspend fun send(value: I) {
+        initial.complete(emptyList())
+        events.subscriptionCount.first { it > 0 }
+        events.emit(value)
     }
 }

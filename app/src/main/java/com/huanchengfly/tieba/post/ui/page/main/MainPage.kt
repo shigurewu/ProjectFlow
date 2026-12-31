@@ -47,8 +47,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.Icon
-import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.outlined.Explore
@@ -88,7 +86,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import com.huanchengfly.tieba.post.LocalMainTabRequest
-import com.huanchengfly.tieba.post.LocalNotificationCountFlow
+import com.huanchengfly.tieba.post.LocalNotificationBadge
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.arch.BaseComposeActivity.Companion.LocalWindowSizeClass
 import com.huanchengfly.tieba.post.arch.GlobalEvent
@@ -158,24 +156,13 @@ fun MainPage(
     navigator: DestinationsNavigator,
     animatedVisibilityScope: AnimatedVisibilityScope,
     navBackStackEntry: NavBackStackEntry,
-    viewModel: MainViewModel = pageViewModel<MainUiIntent, MainViewModel>(emptyList()),
 ) {
     val windowSizeClass = LocalWindowSizeClass.current
     val account = LocalAccount.current
 
-    val messageCount by viewModel.uiState.collectPartialAsState(
-        prop1 = MainUiState::messageCount,
-        initial = 0
-    )
-
+    val badge = LocalNotificationBadge.current
+    val messageCount = badge.countFor(account?.uid)
     val privateMessageCount = rememberImSessions().sumOf { it.unreadCount }
-
-    val notificationCountFlow = LocalNotificationCountFlow.current
-    LaunchedEffect(notificationCountFlow, viewModel) {
-        notificationCountFlow.collect {
-            viewModel.send(MainUiIntent.NewMessage.Receive(it))
-        }
-    }
 
     val hideExplore by LocalContext.current.dataStore.collectPreferenceAsState(
         key = booleanPreferencesKey("hideExplore"),
@@ -205,7 +192,9 @@ fun MainPage(
     )
 
     var showForumPicker by remember(account?.uid) { mutableStateOf(false) }
-    val forums by homeViewModel.uiState.collectPartialAsState(HomeUiState::forums, persistentListOf())
+    val forums by key(homeOwner) {
+        homeViewModel.uiState.collectPartialAsState(HomeUiState::forums, persistentListOf())
+    }
     if (showForumPicker) {
         PostForumPicker(forums, onDismiss = { showForumPicker = false }) { id, name ->
             showForumPicker = false
@@ -214,7 +203,8 @@ fun MainPage(
     }
     val coroutineScope = rememberCoroutineScope()
     val themeColors = ExtendedTheme.colors
-    val unread = if (hideNotificationDot) 0 else messageCount + privateMessageCount
+    val unread = if (hideNotificationDot) 0 else
+        (messageCount.toLong() + privateMessageCount).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     val showRefresh = !MainTabUiState.exploreAtTop && MainTabUiState.currentTabId == "explore"
     val navigationItems = remember(hideExplore, unread, showRefresh) {
         MainTabs.items(hideExplore, unread, showRefresh)
@@ -235,7 +225,7 @@ fun MainPage(
             reselectSignal = TabReselectSignal(action.route.id, reselectSignal.tick + 1)
             MainTabUiState.reselectTick++
         }
-        if (action.clearInbox) viewModel.send(MainUiIntent.NewMessage.Clear)
+        if (action.clearInbox) badge.clear()
     }
     val onSelect: (Int) -> Unit = { index ->
         routes.getOrNull(index)?.let { navigateTo(it.id, TabSource.Control) }
@@ -366,10 +356,13 @@ fun MainPage(
                             ) {
                                 saveableStateHolder.SaveableStateProvider(page) {
                                     when (route) {
-                                        MainRoute.Discover -> ExplorePage(
-                                            onCompose = if (headerCompose && account != null && forums.isNotEmpty())
-                                                ({ showForumPicker = true }) else null
-                                        )
+                                        MainRoute.Discover -> key(homeOwner) {
+                                            ExplorePage(
+                                                homeViewModel = homeViewModel,
+                                                onCompose = if (headerCompose && account != null && forums.isNotEmpty())
+                                                    ({ showForumPicker = true }) else null
+                                            )
+                                        }
                                         MainRoute.Spaces -> key(homeOwner) {
                                             HomePage(viewModel = homeViewModel, canOpenExplore = !hideExplore) {
                                                 navigateTo(MainRoute.Discover.id, TabSource.Internal)

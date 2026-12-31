@@ -10,6 +10,10 @@ import com.huanchengfly.tieba.post.api.models.protos.hotThreadList.HotThreadList
 import com.huanchengfly.tieba.post.arch.BaseViewModel
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
 import com.huanchengfly.tieba.post.arch.PartialChange
+import com.huanchengfly.tieba.post.ui.page.main.explore.asFeedThread
+import com.huanchengfly.tieba.post.ui.page.main.explore.withFeedVote
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.flow.flatMapLatest
 import com.huanchengfly.tieba.post.arch.PartialChangeProducer
 import com.huanchengfly.tieba.post.arch.UiEvent
 import com.huanchengfly.tieba.post.arch.UiIntent
@@ -46,7 +50,7 @@ class HotViewModel @Inject constructor() :
                 intentFlow.filterIsInstance<HotUiIntent.Load>()
                     .exhaustMap { produceLoadPartialChange() },
                 intentFlow.filterIsInstance<HotUiIntent.RefreshThreadList>()
-                    .flatMapConcat { it.producePartialChange() },
+                    .flatMapLatest { it.producePartialChange() },
                 intentFlow.filterIsInstance<HotUiIntent.Agree>()
                     .flatMapConcat { it.producePartialChange() },
             )
@@ -102,18 +106,23 @@ sealed interface HotUiIntent : UiIntent {
     ) : HotUiIntent
 }
 
+private fun List<ThreadInfo>.feedThreads() =
+    mapNotNull { it.asFeedThread() }.distinctBy { it.threadId }.wrapImmutable()
+
 sealed interface HotPartialChange : PartialChange<HotUiState> {
     sealed class Load : HotPartialChange {
         override fun reduce(oldState: HotUiState): HotUiState =
             when (this) {
-                Start -> oldState.copy(isRefreshing = true)
+                Start -> oldState.copy(isRefreshing = true, isLoadingThreadList = false, pendingTabCode = null)
                 is Success -> oldState.copy(
                     isRefreshing = false,
                     refreshCompleted = oldState.refreshCompleted + 1,
                     currentTabCode = "all",
+                    pendingTabCode = null,
+                    isLoadingThreadList = false,
                     topicList = topicList.wrapImmutable(),
                     tabList = tabList.wrapImmutable(),
-                    threadList = threadList.wrapImmutable()
+                    threadList = threadList.feedThreads()
                 )
 
                 is Failure -> oldState.copy(isRefreshing = false, refreshCompleted = oldState.refreshCompleted + 1)
@@ -135,14 +144,18 @@ sealed interface HotPartialChange : PartialChange<HotUiState> {
     sealed class RefreshThreadList : HotPartialChange {
         override fun reduce(oldState: HotUiState): HotUiState =
             when (this) {
-                is Start -> oldState.copy(isLoadingThreadList = true, currentTabCode = tabCode)
-                is Success -> oldState.copy(
+                is Start -> oldState.copy(isLoadingThreadList = true, pendingTabCode = tabCode)
+                is Success -> if (tabCode != oldState.pendingTabCode) oldState else oldState.copy(
                     isLoadingThreadList = false,
+                    pendingTabCode = null,
                     currentTabCode = tabCode,
-                    threadList = threadList.wrapImmutable()
+                    threadList = threadList.feedThreads()
                 )
 
-                is Failure -> oldState.copy(isLoadingThreadList = false)
+                is Failure -> if (tabCode != oldState.pendingTabCode) oldState else oldState.copy(
+                    isLoadingThreadList = false,
+                    pendingTabCode = null
+                )
             }
 
         data class Start(val tabCode: String) : RefreshThreadList()
@@ -163,42 +176,10 @@ sealed interface HotPartialChange : PartialChange<HotUiState> {
             threadId: Long,
             hasAgree: Int
         ): ImmutableList<ImmutableHolder<ThreadInfo>> {
-            return map {
-                val threadInfo = it.get()
-                if (threadInfo.threadId == threadId) {
-                    if (threadInfo.agree != null) {
-                        if (hasAgree != threadInfo.agree.hasAgree) {
-                            if (hasAgree == 1) {
-                                threadInfo.copy(
-                                    agreeNum = threadInfo.agreeNum + 1,
-                                    agree = threadInfo.agree.copy(
-                                        agreeNum = threadInfo.agree.agreeNum + 1,
-                                        diffAgreeNum = threadInfo.agree.diffAgreeNum + 1,
-                                        hasAgree = 1
-                                    )
-                                )
-                            } else {
-                                threadInfo.copy(
-                                    agreeNum = threadInfo.agreeNum - 1,
-                                    agree = threadInfo.agree.copy(
-                                        agreeNum = threadInfo.agree.agreeNum - 1,
-                                        diffAgreeNum = threadInfo.agree.diffAgreeNum - 1,
-                                        hasAgree = 0
-                                    )
-                                )
-                            }
-                        } else {
-                            threadInfo
-                        }
-                    } else {
-                        threadInfo.copy(
-                            agreeNum = if (hasAgree == 1) threadInfo.agreeNum + 1 else threadInfo.agreeNum - 1
-                        )
-                    }
-                } else {
-                    threadInfo
-                }
-            }.wrapImmutable()
+            return map { holder ->
+                val thread = holder.get()
+                if (thread.threadId == threadId) thread.withFeedVote(hasAgree).wrapImmutable() else holder
+            }.toImmutableList()
         }
 
         override fun reduce(oldState: HotUiState): HotUiState =
@@ -253,6 +234,7 @@ data class HotUiState(
     val refreshCompleted: Long = 0L,
     val isRefreshing: Boolean = true,
     val currentTabCode: String = "all",
+    val pendingTabCode: String? = null,
     val isLoadingThreadList: Boolean = false,
     val topicList: ImmutableList<ImmutableHolder<RecommendTopicList>> = persistentListOf(),
     val tabList: ImmutableList<ImmutableHolder<FrsTabInfo>> = persistentListOf(),

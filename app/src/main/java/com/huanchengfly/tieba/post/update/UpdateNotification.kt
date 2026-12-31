@@ -32,7 +32,7 @@ class UpdateNotification @Inject constructor(
     fun showProgress(percent: Int, indeterminate: Boolean) {
         if (!canNotify()) return
         ensureChannels()
-        notificationManager.notify(
+        post(
             NOTIFICATION_ID,
             NotificationCompat.Builder(context, CHANNEL_DOWNLOAD)
                 .setSmallIcon(R.drawable.ic_update_download)
@@ -65,7 +65,7 @@ class UpdateNotification @Inject constructor(
             },
             pendingIntentFlagImmutable() or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        notificationManager.notify(
+        post(
             NOTIFICATION_ID,
             NotificationCompat.Builder(context, CHANNEL_READY)
                 .setSmallIcon(R.drawable.ic_update_download)
@@ -77,6 +77,14 @@ class UpdateNotification @Inject constructor(
                 .setColor(ThemeUtils.getColorByAttr(context, R.attr.colorPrimary))
                 .build()
         )
+    }
+
+    private fun post(id: Int, notification: android.app.Notification) {
+        try {
+            notificationManager.notify(id, notification)
+        } catch (_: SecurityException) {
+            // Permission can be revoked between the initial check and notify().
+        }
     }
 
     fun cancel() {

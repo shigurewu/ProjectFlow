@@ -164,8 +164,7 @@ fun UserProfilePage(
     }
 
     LazyLoad(loaded = viewModel.initialized) {
-        viewModel.send(UserProfileUiIntent.Refresh(uid))
-        viewModel.initialized = true
+        viewModel.initialize(listOf(UserProfileUiIntent.Refresh(uid)))
     }
 
     val isRefreshing by viewModel.uiState.collectPartialAsState(

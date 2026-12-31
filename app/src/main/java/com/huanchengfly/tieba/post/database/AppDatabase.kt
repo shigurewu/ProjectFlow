@@ -29,7 +29,7 @@ import dagger.hilt.components.SingletonComponent
         ImSession::class,
         ImMessage::class,
     ],
-    version = 43,
+    version = 44,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {

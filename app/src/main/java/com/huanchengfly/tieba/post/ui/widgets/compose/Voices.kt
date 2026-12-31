@@ -1,7 +1,6 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.huanchengfly.tieba.post.ui.widgets.VoicePlayerView
@@ -14,17 +13,11 @@ fun VoicePlayer(
 ) {
     AndroidView(
         modifier = modifier,
-        factory = {
-            VoicePlayerView(it)
-        },
+        factory = { VoicePlayerView(it) },
+        onRelease = { it.release() },
         update = {
             it.url = url
             it.duration = duration
         }
     )
-    DisposableEffect(key1 = url) {
-        onDispose {
-            VoicePlayerView.Manager.release()
-        }
-    }
 }

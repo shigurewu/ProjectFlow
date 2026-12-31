@@ -177,6 +177,7 @@ private fun AppearanceSettings(navigator: DestinationsNavigator, anchor: String,
         if (key in section.value) item(key = key, content = content)
     }
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
 
     var comfortableList by rememberPreferenceAsMutableState(booleanPreferencesKey(design.layoutKey),
         com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowListLayout.current == com.huanchengfly.tieba.post.ui.theme.flow.FlowListLayout.Comfortable)
@@ -623,7 +624,7 @@ private fun AppearanceSettings(navigator: DestinationsNavigator, anchor: String,
                     SwitchSettingRow(
                         icon = Icons.Rounded.Animation,
                         title = stringResource(id = R.string.title_predictive_back),
-                        summaryProvider = { context.getString(R.string.summary_predictive_back) },
+                        summaryProvider = { resources.getString(R.string.summary_predictive_back) },
                         key = "predictive_back",
                         defaultValue = true,
                     )

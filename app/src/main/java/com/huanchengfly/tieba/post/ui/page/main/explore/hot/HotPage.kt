@@ -1,5 +1,7 @@
 package com.huanchengfly.tieba.post.ui.page.main.explore.hot
 
+import com.huanchengfly.tieba.post.ui.page.main.explore.feedViewModelKey
+
 import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -14,7 +16,6 @@ import com.kyant.shapes.RoundedRectangle as ContinuousRoundedRectangle
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,20 +25,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.Icon
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import com.huanchengfly.tieba.post.ui.page.main.explore.BindExploreRefresh
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberGlassPullRefreshState
 import com.huanchengfly.tieba.post.ui.widgets.compose.ExploreRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,14 +46,10 @@ import androidx.compose.ui.unit.sp
 import com.eygraber.compose.placeholder.material.placeholder
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.protos.hasAgree
-import com.huanchengfly.tieba.post.arch.GlobalEvent
 import androidx.compose.runtime.collectAsState
-import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.page.main.LocalTabReselect
 import com.huanchengfly.tieba.post.ui.page.main.LocalMainBottomInsets
-import com.huanchengfly.tieba.post.ui.common.theme.compose.pullRefreshIndicator
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.HotTopicListPageDestination
@@ -79,15 +71,14 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.itemsIndexed
 import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
 import com.ramcosta.composedestinations.annotation.Destination
 
-@OptIn(ExperimentalMaterialApi::class)
+@OptIn(androidx.compose.material.ExperimentalMaterialApi::class)
 @Destination
 @Composable
 fun HotPage(
-    viewModel: HotViewModel = pageViewModel()
+    viewModel: HotViewModel = pageViewModel(key = feedViewModelKey("hot"))
 ) {
     LazyLoad(loaded = viewModel.initialized) {
-        viewModel.send(HotUiIntent.Load)
-        viewModel.initialized = true
+        viewModel.initialize(listOf(HotUiIntent.Load))
     }
     val navigator = LocalNavigator.current
     val ui by viewModel.uiState.collectAsState()
@@ -181,7 +172,7 @@ fun HotPage(
                     }
                 }
             }
-            if (ui.threadList.isNotEmpty()) {
+            if (ui.threadList.isNotEmpty() || ui.tabList.isNotEmpty()) {
                 if (ui.tabList.isNotEmpty()) {
                     item(key = "ThreadTabs") {
                         Container {
@@ -191,13 +182,14 @@ fun HotPage(
                                 .then(if (glass) Modifier.background(M3.colorScheme.surfaceContainerHigh,
                                     ContinuousRoundedRectangle(13.dp)).padding(3.dp) else Modifier),
                                 horizontalArrangement = Arrangement.spacedBy(if (glass) 0.dp else FlowSpacing.medium)) {
-                                ThreadListTab(stringResource(R.string.tab_all_hot_thread), ui.currentTabCode == "all") {
-                                    viewModel.send(HotUiIntent.RefreshThreadList("all"))
+                                val selected = ui.pendingTabCode ?: ui.currentTabCode
+                                ThreadListTab(stringResource(R.string.tab_all_hot_thread), selected == "all") {
+                                    if (!ui.isRefreshing) viewModel.send(HotUiIntent.RefreshThreadList("all"))
                                 }
                                 ui.tabList.forEach { tab ->
                                     val code = tab.get { tabCode }
-                                    ThreadListTab(tab.get { tabName }, ui.currentTabCode == code) {
-                                        viewModel.send(HotUiIntent.RefreshThreadList(code))
+                                    ThreadListTab(tab.get { tabName }, selected == code) {
+                                        if (!ui.isRefreshing) viewModel.send(HotUiIntent.RefreshThreadList(code))
                                     }
                                 }
                             }
@@ -277,18 +269,6 @@ fun HotPage(
                                 )
                             }
                         }
-//                        ThreadListItem(
-//                            index = index,
-//                            itemHolder = item,
-//                            onClick = {
-//                                navigator.navigate(
-//                                    ThreadPageDestination(
-//                                        threadId = it.id,
-//                                        threadInfo = it
-//                                    )
-//                                )
-//                            }
-//                        )
                     }
                 }
             }
@@ -314,7 +294,7 @@ private fun ThreadListItemPlaceholder() {
                     .padding(top = 3.dp)
                     .clip(RoundedCornerShape(4.dp))
                     .wrapContentSize()
-                    .placeholder(visible = true, color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f))
+                    .placeholder(visible = true, color = M3.colorScheme.onSurface.copy(alpha = 0.08f))
                     .padding(vertical = 1.dp, horizontal = 4.dp)
             )
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -322,13 +302,13 @@ private fun ThreadListItemPlaceholder() {
                     text = "",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .placeholder(visible = true, color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f))
+                        .placeholder(visible = true, color = M3.colorScheme.onSurface.copy(alpha = 0.08f))
                 )
                 Text(
                     text = stringResource(id = R.string.hot_num, "666"),
-                    style = MaterialTheme.typography.caption,
+                    style = M3.typography.bodySmall,
                     color = ExtendedTheme.colors.textSecondary,
-                    modifier = Modifier.placeholder(visible = true, color = MaterialTheme.colors.onSurface.copy(alpha = 0.08f))
+                    modifier = Modifier.placeholder(visible = true, color = M3.colorScheme.onSurface.copy(alpha = 0.08f))
                 )
             }
         }

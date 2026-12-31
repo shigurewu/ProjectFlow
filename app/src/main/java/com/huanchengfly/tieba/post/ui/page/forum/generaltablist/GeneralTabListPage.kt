@@ -78,6 +78,7 @@ fun GeneralTabListPage(
     viewModel: GeneralTabListViewModel = pageViewModel(),
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val navigator = LocalNavigator.current
     val snackbarHostState = LocalSnackbarHostState.current
     val coroutineScope = rememberCoroutineScope()
@@ -136,12 +137,12 @@ fun GeneralTabListPage(
     viewModel.onEvent<GeneralTabListUiEvent.AgreeFail> {
         coroutineScope.launch {
             val snackbarResult = snackbarHostState.showSnackbar(
-                message = context.getString(
+                message = resources.getString(
                     R.string.snackbar_agree_fail,
                     it.errorCode,
                     it.errorMsg
                 ),
-                actionLabel = context.getString(R.string.button_retry)
+                actionLabel = resources.getString(R.string.button_retry)
             )
             if (snackbarResult == SnackbarResult.ActionPerformed) {
                 viewModel.send(

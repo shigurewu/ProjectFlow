@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -177,18 +178,12 @@ class UpdateManager @Inject constructor(
             return
         }
         val fileName = "ProjectFlow-v${release.version}.apk"
-        downloader.cachedApk(fileName)?.let { cached ->
-            _state.value = UpdateUiState.Downloaded(release, cached)
-            notification.showComplete()
-            _dialogVisible.value = true
-            return
-        }
         downloadJob = scope.launch {
             _state.value = UpdateUiState.Downloading(release, 0, asset.size <= 0)
             var lastNotifiedPercent = -1
             var lastNotifyAt = 0L
             runCatching {
-                downloader.download(asset.url, fileName) { read, total ->
+                downloader.download(asset, fileName) { read, total ->
                     val indeterminate = total <= 0
                     val percent = if (indeterminate) 0 else (read * 100 / total).toInt().coerceIn(0, 100)
                     _state.value = UpdateUiState.Downloading(release, percent, indeterminate)
@@ -242,7 +237,8 @@ class UpdateManager @Inject constructor(
     // ── 安装 ──────────────────────────────────────────────
 
     /** 等待用户从系统设置页返回后继续安装的文件 */
-    private var pendingInstall: File? = null
+    private var pendingInstall: UpdateUiState.Downloaded? = null
+    private var installCheck: Job? = null
 
     /**
      * 安装已下载的更新。
@@ -273,25 +269,43 @@ class UpdateManager @Inject constructor(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !activity.packageManager.canRequestPackageInstalls()
         ) {
-            pendingInstall = downloaded.file
+            pendingInstall = downloaded
             openUnknownSourcesSettings(activity)
             return
         }
-        startInstall(activity, downloaded.file)
+        verifyAndInstall(activity, downloaded)
     }
 
     /** 从系统设置返回时调用：若已授权则继续安装 */
     fun onActivityResumed(activity: Activity) {
-        val file = pendingInstall ?: return
+        val downloaded = pendingInstall ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !activity.packageManager.canRequestPackageInstalls()
         ) {
             return
         }
         pendingInstall = null
-        runCatching { startInstall(activity, file) }.onFailure {
-            Log.w("UpdateManager", "install failed", it)
-            openReleasesPage()
+        verifyAndInstall(activity, downloaded)
+    }
+
+    private fun verifyAndInstall(activity: Activity, downloaded: UpdateUiState.Downloaded) {
+        if (installCheck?.isActive == true || _state.value != downloaded) return
+        installCheck = scope.launch {
+            val matches = withContext(Dispatchers.IO) {
+                downloaded.release.apk?.let { downloaded.file.matchesAsset(it) } == true
+            }
+            if (_state.value != downloaded) return@launch
+            if (!matches) {
+                notification.cancel()
+                _state.value = UpdateUiState.DownloadFailed(downloaded.release)
+                _dialogVisible.value = true
+                return@launch
+            }
+            if (activity.isFinishing || activity.isDestroyed) return@launch
+            runCatching { startInstall(activity, downloaded.file) }.onFailure {
+                Log.w("UpdateManager", "install failed", it)
+                openReleasesPage()
+            }
         }
     }
 

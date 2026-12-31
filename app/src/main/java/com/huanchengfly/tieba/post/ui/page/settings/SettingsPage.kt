@@ -36,15 +36,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.Icon
-import androidx.compose.material.LocalContentColor
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -54,7 +52,6 @@ import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -116,16 +113,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@Composable
-internal fun LeadingIcon(
-    content: @Composable () -> Unit
-) {
-    CompositionLocalProvider(LocalContentColor provides ExtendedTheme.colors.primary) {
-        content()
-        Spacer(modifier = Modifier.size(56.dp))
-    }
-}
-
 private enum class SettingsCategoryPage(val title: String, val anchor: String) {
     Reading("阅读与内容", "reading"),
     Notifications("通知与消息", "feature"),
@@ -152,7 +139,7 @@ fun SettingsPage(
                     title = {
                         Text(
                             text = category?.title.orEmpty(),
-                            fontWeight = FontWeight.Bold, style = MaterialTheme.typography.h6
+                            fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge
                         )
                     },
                     navigationIcon = {
@@ -189,10 +176,10 @@ fun SettingsPage(
                 key = booleanPreferencesKey("use_webview"),
                 defaultValue = true
             )
-            // 图片缓存占用（进入页面时在后台统计，清除后归零）
-            var cacheSize by remember { mutableStateOf("0.0B") }
-            LaunchedEffect(category) {
-                if (category == SettingsCategoryPage.Storage) {
+            var cacheSize by remember { mutableStateOf<String?>(null) }
+            var clearingCache by remember { mutableStateOf(false) }
+            LaunchedEffect(category, clearingCache) {
+                if (category == SettingsCategoryPage.Storage && !clearingCache) {
                     cacheSize = withContext(Dispatchers.IO) { ImageCacheUtil.getCacheSize(context) }
                 }
             }
@@ -317,20 +304,29 @@ fun SettingsPage(
                     }
                 }
                 if (category == SettingsCategoryPage.Storage) item(key = "general") {
+                    val clearSuccess = stringResource(R.string.toast_clear_picture_cache_success)
+                    val clearFailure = stringResource(R.string.toast_clear_picture_cache_failed)
                     AppearanceCard {
                         SettingRow(
                             icon = Icons.Outlined.OfflineBolt,
                             title = stringResource(id = R.string.title_clear_picture_cache),
-                            summary = stringResource(id = R.string.tip_cache, cacheSize),
+                            summary = when (val size = cacheSize) {
+                                null -> "…"
+                                "" -> stringResource(R.string.picture_cache_unknown)
+                                else -> stringResource(R.string.tip_cache, size)
+                            },
+                            enabled = !clearingCache,
                             onClick = {
                                 coroutineScope.launch {
-                                    withContext(Dispatchers.IO) {
+                                    if (clearingCache) return@launch
+                                    clearingCache = true
+                                    cacheSize = null
+                                    val cleared = try {
                                         ImageCacheUtil.clearImageAllCache(context)
+                                    } finally {
+                                        clearingCache = false
                                     }
-                                    cacheSize = "0.0B"
-                                    snackbarHostState.showSnackbar(
-                                        context.getString(R.string.toast_clear_picture_cache_success)
-                                    )
+                                    snackbarHostState.showSnackbar(if (cleared) clearSuccess else clearFailure)
                                 }
                             }
                         )
@@ -381,14 +377,14 @@ private fun AccountRow() {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(id = R.string.title_account_manage),
-                    style = MaterialTheme.typography.subtitle1
+                    style = MaterialTheme.typography.titleMedium
                 )
                 Text(
                     text = stringResource(
                         id = R.string.summary_now_account,
                         account.nameShow ?: account.name
                     ),
-                    style = MaterialTheme.typography.body2,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = ExtendedTheme.colors.textSecondary
                 )
             }
@@ -402,11 +398,11 @@ private fun AccountRow() {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(id = R.string.title_account_manage),
-                    style = MaterialTheme.typography.subtitle1
+                    style = MaterialTheme.typography.titleMedium
                 )
                 Text(
                     text = stringResource(id = R.string.summary_not_logged_in),
-                    style = MaterialTheme.typography.body2,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = ExtendedTheme.colors.textSecondary
                 )
             }

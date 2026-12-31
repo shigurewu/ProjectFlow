@@ -59,6 +59,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -148,10 +149,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -167,8 +165,22 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
-val LocalNotificationCountFlow =
-    staticCompositionLocalOf<Flow<Int>> { throw IllegalStateException("not allowed here!") }
+internal class NotificationBadge {
+    private var owner by androidx.compose.runtime.mutableStateOf<String?>(null)
+    private var count by androidx.compose.runtime.mutableIntStateOf(0)
+
+    fun update(uid: String, value: Int) {
+        owner = uid
+        count = value.coerceAtLeast(0)
+    }
+
+    fun countFor(uid: String?) = if (uid != null && uid == owner) count else 0
+    fun clear() { count = 0 }
+}
+
+internal val LocalNotificationBadge = staticCompositionLocalOf<NotificationBadge> {
+    error("Missing notification badge")
+}
 val LocalDevicePosture =
     staticCompositionLocalOf<State<DevicePosture>> { throw IllegalStateException("not allowed here!") }
 val LocalNavController =
@@ -216,12 +228,12 @@ fun rememberBottomSheetNavigator(
 class MainActivityV2 : BaseComposeActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val newMessageReceiver: BroadcastReceiver = NewMessageReceiver()
+    private var messageReceiverRegistered = false
 
     @Inject
     lateinit var updateManager: UpdateManager
 
-    private val notificationCountFlow: MutableSharedFlow<Int> =
-        MutableSharedFlow(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val notificationBadge = NotificationBadge()
 
     /** 通知/快捷方式点击待消费的底栏 tab 请求 */
     private val mainTabRequest = MainTabRequestState()
@@ -420,21 +432,25 @@ class MainActivityV2 : BaseComposeActivity() {
     override fun onStart() {
         super.onStart()
         runCatching {
-            ContextCompat.registerReceiver(
-                this,
-                newMessageReceiver,
-                newIntentFilter(NotifyJobService.ACTION_NEW_MESSAGE),
-                ContextCompat.RECEIVER_NOT_EXPORTED
-            )
-            startService(Intent(this, NotifyJobService::class.java))
+            if (!messageReceiverRegistered) {
+                ContextCompat.registerReceiver(
+                    this,
+                    newMessageReceiver,
+                    newIntentFilter(NotifyJobService.ACTION_NEW_MESSAGE),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                messageReceiverRegistered = true
+            }
+            val jobScheduler = getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+            val id = JobServiceUtil.getJobId(this)
+            if (jobScheduler.allPendingJobs.any { it.id == id }) return@runCatching
             val builder = JobInfo.Builder(
-                JobServiceUtil.getJobId(this),
+                id,
                 ComponentName(this, NotifyJobService::class.java)
             )
                 .setPersisted(true)
                 .setPeriodic(30 * 60 * 1000L)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-            val jobScheduler = getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
             jobScheduler.schedule(builder.build())
         }
     }
@@ -510,6 +526,10 @@ class MainActivityV2 : BaseComposeActivity() {
     }
 
     override fun onDestroy() {
+        if (messageReceiverRegistered) {
+            unregisterReceiver(newMessageReceiver)
+            messageReceiverRegistered = false
+        }
         super.onDestroy()
         if (isFinishing && appPreferences.clearCacheOnExit) {
             // 退出时后台清理图片缓存（尽力而为，进程存活期间完成；issue #26）
@@ -775,7 +795,7 @@ class MainActivityV2 : BaseComposeActivity() {
     @Composable
     fun TiebaLiteLocalProvider(content: @Composable () -> Unit) {
         CompositionLocalProvider(
-            LocalNotificationCountFlow provides notificationCountFlow,
+            LocalNotificationBadge provides notificationBadge,
             LocalDevicePosture provides devicePostureFlow.collectAsState(),
             LocalMainTabRequest provides mainTabRequest,
         ) {
@@ -786,13 +806,13 @@ class MainActivityV2 : BaseComposeActivity() {
     private inner class NewMessageReceiver : BroadcastReceiver() {
         @SuppressLint("RestrictedApi")
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == NotifyJobService.ACTION_NEW_MESSAGE) {
+            if (intent.action == NotifyJobService.ACTION_NEW_MESSAGE &&
+                intent.getStringExtra("uid") == AccountUtil.currentAccount?.uid
+            ) {
                 val channel = intent.getStringExtra("channel")
                 val count = intent.getIntExtra("count", 0)
                 if (channel != null && channel == NotifyJobService.CHANNEL_TOTAL) {
-                    lifecycleScope.launch {
-                        notificationCountFlow.emit(count)
-                    }
+                    notificationBadge.update(intent.getStringExtra("uid") ?: return, count)
                 }
             }
         }

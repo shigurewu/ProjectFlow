@@ -32,10 +32,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.Divider
-import androidx.compose.material.Icon
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.BugReport
@@ -96,6 +95,7 @@ fun AboutPage(
     navigator: DestinationsNavigator,
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val glass = LocalFlowDesign.current == FlowDesign.Glass
     val palette = androidx.compose.material3.MaterialTheme.colorScheme
     val hapticFeedback = LocalHapticFeedback.current
@@ -169,7 +169,7 @@ fun AboutPage(
                     Text(
                         text = stringResource(id = R.string.title_about),
                         fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.h6
+                        style = MaterialTheme.typography.titleLarge
                     )
                 },
                 navigationIcon = {
@@ -195,8 +195,8 @@ fun AboutPage(
                     )
                     val logo: @Composable () -> Unit = {
                         Image(
-                            painter = rememberDrawablePainter(context.getDrawable(
-                                if (glass) R.mipmap.project_flow_icon else R.mipmap.project_flow_icon_round
+                            painter = rememberDrawablePainter(resources.getDrawable(
+                                if (glass) R.mipmap.project_flow_icon else R.mipmap.project_flow_icon_round, context.theme
                             )), contentDescription = null,
                             modifier = Modifier.size(if (glass) 74.dp else 88.dp)
                                 .graphicsLayer {
@@ -388,7 +388,7 @@ fun AboutPage(
             item {
                 Text(
                     text = stringResource(id = R.string.tip_about_thanks),
-                    style = MaterialTheme.typography.caption,
+                    style = MaterialTheme.typography.bodySmall,
                     color = ExtendedTheme.colors.textSecondary,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
                 )

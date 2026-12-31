@@ -129,6 +129,7 @@ internal fun TextInputSettingRow(
     onValueSaved: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val dialogState = rememberDialogState()
     val current by context.dataStore.collectPreferenceAsState(
         key = stringPreferencesKey(key),
@@ -138,7 +139,7 @@ internal fun TextInputSettingRow(
     SettingRow(
         icon = icon,
         title = title,
-        summary = summary ?: current.ifBlank { emptySummary?.let { context.getString(it) } },
+        summary = summary ?: current.ifBlank { emptySummary?.let { resources.getString(it) } },
         enabled = enabled,
         onClick = { dialogState.show() },
     )

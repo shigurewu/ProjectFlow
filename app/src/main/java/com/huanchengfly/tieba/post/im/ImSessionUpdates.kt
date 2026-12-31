@@ -2,6 +2,22 @@ package com.huanchengfly.tieba.post.im
 
 import com.huanchengfly.tieba.post.models.database.ImMessage
 import com.huanchengfly.tieba.post.models.database.ImSession
+import kotlinx.coroutines.CancellationException
+
+internal data class ConfirmedSend(val msgId: Long, val savedLocally: Boolean)
+
+internal suspend fun persistConfirmedSend(msgId: Long, save: suspend () -> Unit): ConfirmedSend {
+    require(msgId > 0)
+    return try {
+        save()
+        ConfirmedSend(msgId, true)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // The remote message already exists. Retrying the send would create a duplicate.
+        ConfirmedSend(msgId, false)
+    }
+}
 
 /** Called only after a successful INSERT, inside the same Room transaction. */
 internal fun sessionAfterNewMessage(

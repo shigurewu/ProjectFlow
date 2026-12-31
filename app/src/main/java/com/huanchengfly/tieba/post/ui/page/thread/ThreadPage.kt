@@ -767,6 +767,7 @@ fun ThreadPage(
         derivedStateOf { lastVisibilityPost?.get { id } ?: 0L }
     }
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
 
     if (showPrivacyDialog) {
         ThreadPrivacyDialog(
@@ -895,8 +896,8 @@ fun ThreadPage(
             waitLoadSuccessAndScrollToFirstReply = false
             coroutineScope.launch {
                 val action = scaffoldState.snackbarHostState.showSnackbar(
-                    message = context.getString(if (it.targetIndex >= 0) R.string.thread_resume_nearby else R.string.message_resume_position_unavailable),
-                    actionLabel = context.getString(R.string.thread_resume_retry).takeIf { _ -> it.resumeInterrupted },
+                    message = resources.getString(if (it.targetIndex >= 0) R.string.thread_resume_nearby else R.string.message_resume_position_unavailable),
+                    actionLabel = resources.getString(R.string.thread_resume_retry).takeIf { _ -> it.resumeInterrupted },
                     duration = SnackbarDuration.Long,
                 )
                 if (action == SnackbarResult.ActionPerformed && isReadOwnerActive &&
@@ -986,12 +987,12 @@ fun ThreadPage(
     }
     viewModel.onEvent<ThreadUiEvent.AddFavoriteSuccess> {
         scaffoldState.snackbarHostState.showSnackbar(
-            context.getString(R.string.message_add_favorite_success, it.floor)
+            resources.getString(R.string.message_add_favorite_success, it.floor)
         )
     }
     viewModel.onEvent<ThreadUiEvent.RemoveFavoriteSuccess> {
         scaffoldState.snackbarHostState.showSnackbar(
-            context.getString(R.string.message_remove_favorite_success)
+            resources.getString(R.string.message_remove_favorite_success)
         )
     }
 
@@ -1159,8 +1160,8 @@ fun ThreadPage(
     LaunchedEffect(Unit) {
         if (from == ThreadPageFrom.FROM_STORE && extra is ThreadPageFromStoreExtra && extra.maxPid != postId) {
             val result = scaffoldState.snackbarHostState.showSnackbar(
-                context.getString(R.string.message_store_thread_update, extra.maxFloor),
-                context.getString(R.string.button_load_new),
+                resources.getString(R.string.message_store_thread_update, extra.maxFloor),
+                resources.getString(R.string.button_load_new),
                 SnackbarDuration.Long
             )
             if (result == SnackbarResult.ActionPerformed) {
@@ -1748,7 +1749,7 @@ fun ThreadPage(
                             source = threadInfo?.takeIf { it.id == threadId },
                         ) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(context.getString(R.string.thread_resume_progress, pages))
+                                Text(resources.getString(R.string.thread_resume_progress, pages))
                                 PlatformInlineAction(onClick = {
                                     resumePostId = 0L
                                     waitScrollToPostId = 0L
@@ -1756,7 +1757,7 @@ fun ThreadPage(
                                     savedResumeMark = null
                                     viewModel.send(ThreadUiIntent.Load(threadId, page = 0, forumId = forumId,
                                         seeLz = isSeeLz, sortType = curSortType))
-                                }) { Text(context.getString(R.string.thread_resume_from_start)) }
+                                }) { Text(resources.getString(R.string.thread_resume_from_start)) }
                             }
                         }
                     },

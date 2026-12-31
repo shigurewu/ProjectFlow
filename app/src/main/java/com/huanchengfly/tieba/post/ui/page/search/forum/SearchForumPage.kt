@@ -66,8 +66,7 @@ fun SearchForumPage(
 ) {
     val navigator = LocalNavigator.current
     LazyLoad(loaded = viewModel.initialized) {
-        viewModel.send(SearchForumUiIntent.Refresh(keyword))
-        viewModel.initialized = true
+        viewModel.initialize(listOf(SearchForumUiIntent.Refresh(keyword)))
     }
     val currentKeyword by viewModel.uiState.collectPartialAsState(
         prop1 = SearchForumUiState::keyword,

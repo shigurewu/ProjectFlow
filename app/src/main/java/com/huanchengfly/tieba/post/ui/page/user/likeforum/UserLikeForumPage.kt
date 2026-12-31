@@ -72,8 +72,7 @@ fun UserLikeForumPage(
     }
 
     LazyLoad(loaded = viewModel.initialized) {
-        viewModel.send(UserLikeForumUiIntent.Refresh(uid))
-        viewModel.initialized = true
+        viewModel.initialize(listOf(UserLikeForumUiIntent.Refresh(uid)))
     }
 
     val isRefreshing by viewModel.uiState.collectPartialAsState(

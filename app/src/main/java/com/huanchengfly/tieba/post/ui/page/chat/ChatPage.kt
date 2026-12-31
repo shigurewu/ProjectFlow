@@ -30,17 +30,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.Icon
-import androidx.compose.material.IconButton
-import androidx.compose.material.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformInlineAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -50,6 +47,15 @@ import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.im.ImManager
 import com.huanchengfly.tieba.post.im.ImStatus
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -72,7 +78,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
@@ -103,26 +108,71 @@ fun ChatPage(
     val uid = AccountUtil.LocalAccount.current?.uid.orEmpty()
     val latestUid by rememberUpdatedState(uid)
     val state by chatViewModel.uiState.collectAsState()
-    val uiState = if (state.ownerUid == uid) state else ChatUiState(ownerUid = uid)
+    val uiState = if (state.ownerUid == uid && state.peerUid == peerUid) state else ChatUiState()
+    val latestState by rememberUpdatedState(uiState)
     val status by ImManager.imStatus.collectAsState()
     var input by rememberSaveable(uid, peerUid) { mutableStateOf("") }
-    val listState = rememberLazyListState()
+    val listState = key(uid, peerUid) { rememberLazyListState() }
+    var followNewest by rememberSaveable(uid, peerUid) { mutableStateOf(true) }
     val hapticFeedback = LocalHapticFeedback.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val window = LocalWindowInfo.current
+    val scope = rememberCoroutineScope()
+    val sendFailed by rememberUpdatedState(stringResource(R.string.toast_chat_send_failed))
 
     LaunchedEffect(chatViewModel, peerUid, uid) {
         chatViewModel.send(ChatUiIntent.Load(peerUid))
     }
-    LaunchedEffect(uid, peerUid, uiState.messages.lastOrNull { it.msgId > 0 }?.msgId) {
-        if (uiState.messages.isNotEmpty()) {
-            listState.animateScrollToItem(uiState.messages.lastIndex)
+    // An insert can change the first visible index without a gesture. Preserve the previous
+    // follow mode so that a reader browsing older messages keeps the same message and offset.
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress to listState.canScrollBackward }
+            .collect { (scrolling, away) -> if (scrolling || !away) followNewest = !away }
+    }
+    LaunchedEffect(listState, uiState.messages.lastOrNull()?.msgId) {
+        if (followNewest && !listState.isScrollInProgress && uiState.messages.isNotEmpty()) {
+            listState.scrollToItem(0)
+        }
+    }
+    LaunchedEffect(listState, lifecycle, uid, peerUid) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            launch {
+                snapshotFlow {
+                    val current = latestState
+                    val oldestVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                    current.timeline.oldest?.id?.takeIf {
+                        current.timeline.hasOlder && current.localError == null && !current.loadingOlder &&
+                            oldestVisible >= 0 && oldestVisible >= current.messages.lastIndex - 2
+                    }
+                }.collect { if (it != null) chatViewModel.send(ChatUiIntent.Older(peerUid)) }
+            }
+            snapshotFlow {
+                val messages = latestState.messages
+                if (!window.isWindowFocused || listState.isScrollInProgress) null
+                else {
+                    val layout = listState.layoutInfo
+                    val visible = layout.visibleItemsInfo.mapNotNull { row ->
+                        val message = messages.getOrNull(messages.lastIndex - row.index)
+                        message?.takeIf {
+                            it.msgId == row.key && row.offset < layout.viewportEndOffset &&
+                                row.offset + row.size > layout.viewportStartOffset
+                        }
+                    }
+                    visibleIncomingId(visible)
+                }
+            }.collectLatest { if (it != null) chatViewModel.readVisible(uid, peerUid, it) }
         }
     }
     LaunchedEffect(chatViewModel, uid, peerUid) {
         chatViewModel.uiEventFlow.collect { event ->
             if (event.ownerUid == latestUid) when (event) {
-                is ChatUiEvent.Sent -> if (input.trim() == event.content) input = ""
+                is ChatUiEvent.Sent -> {
+                    if (input.trim() == event.content) input = ""
+                    if (!event.savedLocally) Toast.makeText(context,
+                        "消息已发送，本地记录暂未同步，请勿重复发送", Toast.LENGTH_LONG).show()
+                }
                 is ChatUiEvent.SendFailed -> Toast.makeText(context,
-                    context.getString(R.string.toast_chat_send_failed, event.message), Toast.LENGTH_LONG).show()
+                    sendFailed.format(event.message), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -157,28 +207,8 @@ fun ChatPage(
                 .padding(paddingValues)
                 .imePadding(),
         ) {
-            if (com.huanchengfly.tieba.post.im.PrivateMessaging.historyEnabled) {
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    PlatformInlineAction(
-                        enabled = uid.isNotBlank() && !uiState.syncingHistory && uiState.historyHasMore,
-                        onClick = { chatViewModel.send(ChatUiIntent.SyncHistory(peerUid, displayName, displayPortrait)) },
-                    ) {
-                        if (uiState.syncingHistory) {
-                            com.huanchengfly.tieba.post.ui.widgets.compose.PlatformLoading(Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(when {
-                            uiState.syncingHistory -> "正在同步…"
-                            !uiState.historyHasMore -> "暂无更多历史"
-                            uiState.historyStarted -> "继续同步更早消息"
-                            else -> "同步历史消息（尝试）"
-                        }, fontSize = 12.sp)
-                    }
-                }
-                if (uiState.historyFeedback.isNotEmpty()) {
-                    ChatNotice(uiState.historyFeedback)
-                }
+            uiState.localError?.let { error ->
+                ChatNotice(text = error, retry = { chatViewModel.send(ChatUiIntent.Load(peerUid)) })
             }
             if (status != ImStatus.Ready || uid.isBlank()) {
                 ChatNotice(
@@ -191,26 +221,68 @@ fun ChatPage(
                     busy = uid.isNotBlank() && status is ImStatus.Connecting
                 )
             }
-            if (uiState.messages.isEmpty()) {
-                Text("暂无消息，试试发送文字或表情", color = ExtendedTheme.colors.textSecondary,
-                    fontSize = 12.sp, modifier = Modifier.padding(16.dp))
-            }
             val zone = remember { java.util.TimeZone.getDefault() }
-            LazyColumn(
-                flingBehavior = platformFling(),
-                state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                itemsIndexed(uiState.messages, key = { _, item -> "${item.peerUid}-${item.msgId}" }) { index, message ->
-                    ChatMessageItem(
-                        layout = messageLayout(uiState.messages, index, zone),
-                        message = message,
-                        peerName = displayName,
-                        peerPortrait = displayPortrait,
-                    )
+            val messages = uiState.messages
+            val unread = uiState.session?.unreadCount ?: 0
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    flingBehavior = platformFling(),
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    reverseLayout = true,
+                    verticalArrangement = Arrangement.Top,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    itemsIndexed(messages.asReversed(), key = { _, item -> item.msgId }) { index, message ->
+                        ChatMessageItem(
+                            layout = messageLayout(messages, messages.lastIndex - index, zone),
+                            message = message,
+                            peerName = displayName,
+                            peerPortrait = displayPortrait,
+                        )
+                    }
+                    if (messages.isEmpty() && uiState.initialized) item(key = "empty") {
+                        Text("暂无消息，试试发送文字或表情", color = ExtendedTheme.colors.textSecondary,
+                            fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                    }
+                    if (uiState.loadingOlder) item(key = "loading-older") {
+                        ChatNotice("正在读取更早的消息…", busy = true)
+                    }
+                    if (com.huanchengfly.tieba.post.im.PrivateMessaging.historyEnabled &&
+                        uiState.initialized && !uiState.timeline.hasOlder && uid.isNotBlank()) {
+                        item(key = "remote-history") {
+                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                PlatformInlineAction(
+                                    enabled = !uiState.syncingHistory && uiState.historyHasMore,
+                                    onClick = {
+                                        chatViewModel.send(ChatUiIntent.SyncHistory(peerUid, displayName, displayPortrait))
+                                    },
+                                ) {
+                                    Text(when {
+                                        uiState.syncingHistory -> "正在同步…"
+                                        !uiState.historyHasMore -> "暂无更多历史"
+                                        uiState.historyStarted -> "继续同步更早消息"
+                                        else -> "尝试同步服务端历史消息"
+                                    }, fontSize = 12.sp)
+                                }
+                                if (uiState.historyFeedback.isNotEmpty()) {
+                                    ChatNotice(uiState.historyFeedback, busy = uiState.syncingHistory)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (unread > 0 && listState.canScrollBackward) {
+                    val bubble = if (LocalFlowDesign.current == FlowDesign.Glass)
+                        com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes.control
+                    else RoundedCornerShape(50)
+                    PlatformInlineAction(
+                        onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)
+                            .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh, bubble),
+                    ) {
+                        Text("${unread} 条新消息 ↓", fontSize = 13.sp)
+                    }
                 }
             }
             ChatInputBar(

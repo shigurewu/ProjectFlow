@@ -2,7 +2,6 @@ package com.huanchengfly.tieba.post.ui.widgets.compose
 
 import com.huanchengfly.tieba.post.ui.theme.flow.platformFling
 
-import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,7 +25,7 @@ import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
 import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
 import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
-import androidx.compose.material.Text
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -35,7 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -55,7 +54,7 @@ fun UpdateDialogHost(manager: UpdateManager) {
     val state by manager.state.collectAsState()
     val visible by manager.dialogVisible.collectAsState()
     val dialogState = rememberDialogState()
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
 
     LaunchedEffect(visible) {
         if (visible) {

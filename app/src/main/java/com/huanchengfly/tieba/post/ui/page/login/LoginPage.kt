@@ -90,13 +90,7 @@ fun LoginPage(
     var pageTitle by rememberSaveable {
         mutableStateOf("")
     }
-    val displayPageTitle by remember {
-        derivedStateOf {
-            pageTitle.ifEmpty {
-                context.getString(R.string.title_account_login)
-            }
-        }
-    }
+    val displayPageTitle = pageTitle.ifEmpty { stringResource(R.string.title_account_login) }
     val currentHost by remember {
         derivedStateOf {
             webViewState.lastLoadedUrl?.toUri()?.host.orEmpty().lowercase()

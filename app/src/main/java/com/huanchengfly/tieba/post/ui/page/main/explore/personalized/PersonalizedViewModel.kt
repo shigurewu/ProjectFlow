@@ -5,9 +5,7 @@ import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.AgreeBean
 import com.huanchengfly.tieba.post.api.models.CommonResponse
-import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
 import com.huanchengfly.tieba.post.api.models.protos.personalized.DislikeReason
-import com.huanchengfly.tieba.post.api.models.protos.personalized.PersonalizedResponse
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.arch.BaseViewModel
 import com.huanchengfly.tieba.post.arch.CommonUiEvent
@@ -23,14 +21,18 @@ import com.huanchengfly.tieba.post.repository.PersonalizedRepository
 import com.huanchengfly.tieba.post.ui.models.ThreadItemData
 import com.huanchengfly.tieba.post.ui.models.distinctById
 import com.huanchengfly.tieba.post.utils.appPreferences
-import com.huanchengfly.tieba.post.utils.FollowedForumsCache
+import com.huanchengfly.tieba.post.ui.page.main.explore.feedPageChanges
+import com.huanchengfly.tieba.post.utils.AccountUtil
+import com.huanchengfly.tieba.post.ui.page.main.explore.asFeedThread
+import com.huanchengfly.tieba.post.ui.page.main.explore.withFeedVote
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import com.huanchengfly.tieba.post.arch.exhaustMap
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flatMapConcat
@@ -46,80 +48,60 @@ class PersonalizedViewModel @Inject constructor() :
     override fun createInitialState(): PersonalizedUiState = PersonalizedUiState()
 
     override fun createPartialChangeProducer(): PartialChangeProducer<PersonalizedUiIntent, PersonalizedPartialChange, PersonalizedUiState> =
-        ExplorePartialChangeProducer
+        ExplorePartialChangeProducer(AccountUtil.currentAccount?.uid)
 
     override fun dispatchEvent(partialChange: PersonalizedPartialChange): UiEvent? =
         when (partialChange) {
             is PersonalizedPartialChange.Refresh.Failure -> CommonUiEvent.Toast(partialChange.error.getErrorMessage())
             is PersonalizedPartialChange.LoadMore.Failure -> CommonUiEvent.Toast(partialChange.error.getErrorMessage())
             is PersonalizedPartialChange.Refresh.Success -> PersonalizedUiEvent.RefreshSuccess(
-                partialChange.data.size
+                partialChange.data.map { it.thread.get { forumId } }
             )
 
             else -> null
         }
 
-    private object ExplorePartialChangeProducer : PartialChangeProducer<PersonalizedUiIntent, PersonalizedPartialChange, PersonalizedUiState> {
+    private class ExplorePartialChangeProducer(private val uid: String?) : PartialChangeProducer<PersonalizedUiIntent, PersonalizedPartialChange, PersonalizedUiState> {
         @OptIn(ExperimentalCoroutinesApi::class)
         override fun toPartialChangeFlow(intentFlow: Flow<PersonalizedUiIntent>): Flow<PersonalizedPartialChange> =
             merge(
-                intentFlow.filterIsInstance<PersonalizedUiIntent.Refresh>().exhaustMap { produceRefreshPartialChange() },
-                intentFlow.filterIsInstance<PersonalizedUiIntent.LoadMore>().flatMapConcat { it.producePartialChange() },
+                intentFlow.filterIsInstance<PersonalizedUiIntent.Fetch>().feedPageChanges(PersonalizedUiIntent.Refresh) {
+                    when (it) {
+                        PersonalizedUiIntent.Refresh -> produceRefreshPartialChange()
+                        is PersonalizedUiIntent.LoadMore -> it.producePartialChange()
+                    }
+                },
                 intentFlow.filterIsInstance<PersonalizedUiIntent.Dislike>().flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<PersonalizedUiIntent.Agree>().flatMapConcat { it.producePartialChange() },
             )
 
+        private fun fetch(loadType: Int, page: Int) = flow {
+            check(AccountUtil.currentAccount?.uid == uid) { "账号已切换，请刷新" }
+            val response = PersonalizedRepository.personalizedFlow(loadType, page).first()
+            check(AccountUtil.currentAccount?.uid == uid) { "账号已切换，请刷新" }
+            val data = response.data_
+            val metadata = data?.thread_personalized.orEmpty().associateBy { it.tid }
+            val blockVideo = App.INSTANCE.appPreferences.blockVideo
+            val threads = data?.thread_list.orEmpty().mapNotNull { item ->
+                if (item.ala_info != null || blockVideo && item.videoInfo != null) return@mapNotNull null
+                val thread = item.asFeedThread() ?: return@mapNotNull null
+                ThreadItemData(thread.wrapImmutable(), personalized = metadata[thread.id]?.wrapImmutable())
+            }
+            emit(threads)
+        }
+
         private fun produceRefreshPartialChange(): Flow<PersonalizedPartialChange.Refresh> =
-            PersonalizedRepository
-                .personalizedFlow(1, 1)
-                .map<PersonalizedResponse, PersonalizedPartialChange.Refresh> { response ->
-                    val data = response.toData()
-                        .filter {
-                            !App.INSTANCE.appPreferences.blockVideo || it.get { videoInfo } == null
-                        }
-                        .filter { it.get { ala_info } == null }
-                        // 过滤未关注的吧
-                        .filter {
-                            val showFollowedOnly = App.INSTANCE.appPreferences.showFollowedOnly
-                            !showFollowedOnly || FollowedForumsCache.isFollowed(it.get { forumId })
-                        }
-                    val threadPersonalizedData = response.data_?.thread_personalized ?: emptyList()
-                    PersonalizedPartialChange.Refresh.Success(
-                        data = data.map { thread ->
-                            val threadPersonalized =
-                                threadPersonalizedData.firstOrNull { it.tid == thread.get { id } }
-                                    ?.wrapImmutable()
-                            ThreadItemData(thread = thread, personalized = threadPersonalized)
-                        }.toImmutableList(),
-                    )
+            fetch(1, 1)
+                .map<List<ThreadItemData>, PersonalizedPartialChange.Refresh> {
+                    PersonalizedPartialChange.Refresh.Success(it)
                 }
                 .onStart { emit(PersonalizedPartialChange.Refresh.Start) }
                 .catch { emit(PersonalizedPartialChange.Refresh.Failure(it)) }
 
         private fun PersonalizedUiIntent.LoadMore.producePartialChange(): Flow<PersonalizedPartialChange.LoadMore> =
-            PersonalizedRepository
-                .personalizedFlow(2, page)
-                .map<PersonalizedResponse, PersonalizedPartialChange.LoadMore> { response ->
-                    val data = response.toData()
-                        .filter {
-                            !App.INSTANCE.appPreferences.blockVideo || it.get { videoInfo } == null
-                        }
-                        .filter { it.get { ala_info } == null }
-                        // 过滤未关注的吧
-                        .filter {
-                            val showFollowedOnly = App.INSTANCE.appPreferences.showFollowedOnly
-                            !showFollowedOnly || FollowedForumsCache.isFollowed(it.get { forumId })
-                        }
-                    val threadPersonalizedData = response.data_?.thread_personalized ?: emptyList()
-                    PersonalizedPartialChange.LoadMore.Success(
-                        currentPage = page,
-                        data = data.map { thread ->
-                            val threadPersonalized =
-                                threadPersonalizedData.firstOrNull { it.tid == thread.get { id } }
-                                    ?.wrapImmutable()
-                            ThreadItemData(thread = thread, personalized = threadPersonalized)
-                        }.toImmutableList(),
-                    )
+            fetch(2, page)
+                .map<List<ThreadItemData>, PersonalizedPartialChange.LoadMore> {
+                    PersonalizedPartialChange.LoadMore.Success(page, it)
                 }
                 .onStart { emit(PersonalizedPartialChange.LoadMore.Start) }
                 .catch { emit(PersonalizedPartialChange.LoadMore.Failure(currentPage = page, error = it)) }
@@ -151,16 +133,15 @@ class PersonalizedViewModel @Inject constructor() :
                 .catch { emit(PersonalizedPartialChange.Agree.Failure(threadId, hasAgree, it)) }
                 .onStart { emit(PersonalizedPartialChange.Agree.Start(threadId, hasAgree xor 1)) }
 
-        private fun PersonalizedResponse.toData(): ImmutableList<ImmutableHolder<ThreadInfo>> {
-            return (data_?.thread_list ?: emptyList()).wrapImmutable()
-        }
     }
 }
 
 sealed interface PersonalizedUiIntent : UiIntent {
-    data object Refresh : PersonalizedUiIntent
+    sealed interface Fetch : PersonalizedUiIntent
 
-    data class LoadMore(val page: Int) : PersonalizedUiIntent
+    data object Refresh : Fetch
+
+    data class LoadMore(val page: Int) : Fetch
 
     data class Agree(
         val threadId: Long,
@@ -182,42 +163,10 @@ sealed interface PersonalizedPartialChange : PartialChange<PersonalizedUiState> 
             threadId: Long,
             hasAgree: Int,
         ): ImmutableList<ThreadItemData> {
-            return map {
-                val (threadInfo) = it.thread
-                val newThreadInfo = if (threadInfo.threadId == threadId) {
-                    if (threadInfo.agree != null) {
-                        if (hasAgree != threadInfo.agree.hasAgree) {
-                            if (hasAgree == 1) {
-                                threadInfo.copy(
-                                    agreeNum = threadInfo.agreeNum + 1,
-                                    agree = threadInfo.agree.copy(
-                                        agreeNum = threadInfo.agree.agreeNum + 1,
-                                        diffAgreeNum = threadInfo.agree.diffAgreeNum + 1,
-                                        hasAgree = 1
-                                    )
-                                )
-                            } else {
-                                threadInfo.copy(
-                                    agreeNum = threadInfo.agreeNum - 1,
-                                    agree = threadInfo.agree.copy(
-                                        agreeNum = threadInfo.agree.agreeNum - 1,
-                                        diffAgreeNum = threadInfo.agree.diffAgreeNum - 1,
-                                        hasAgree = 0
-                                    )
-                                )
-                            }
-                        } else {
-                            threadInfo
-                        }
-                    } else {
-                        threadInfo.copy(
-                            agreeNum = if (hasAgree == 1) threadInfo.agreeNum + 1 else threadInfo.agreeNum - 1
-                        )
-                    }
-                } else {
-                    threadInfo
-                }
-                it.copy(thread = newThreadInfo.wrapImmutable())
+            return map { row ->
+                val thread = row.thread.get()
+                if (thread.threadId != threadId) row
+                else row.copy(thread = thread.withFeedVote(hasAgree).wrapImmutable())
             }.toImmutableList()
         }
 
@@ -268,7 +217,9 @@ sealed interface PersonalizedPartialChange : PartialChange<PersonalizedUiState> 
                         oldState
                     }
                 }
-                is Failure -> oldState
+                is Failure -> oldState.copy(
+                    hiddenThreadIds = oldState.hiddenThreadIds.filterNot { it == threadId }.toImmutableList()
+                )
             }
 
         data class Start(
@@ -288,13 +239,14 @@ sealed interface PersonalizedPartialChange : PartialChange<PersonalizedUiState> 
     sealed class Refresh private constructor() : PersonalizedPartialChange {
         override fun reduce(oldState: PersonalizedUiState): PersonalizedUiState =
             when (this) {
-                Start -> oldState.copy(isRefreshing = true)
+                Start -> oldState.copy(isRefreshing = true, isLoadingMore = false, error = null)
                 is Success -> {
                     val oldSize = oldState.data.size
                     val newData = (data + oldState.data).distinctById()
                     oldState.copy(
                         isRefreshing = false,
-                    refreshCompleted = oldState.refreshCompleted + 1,
+                        error = null,
+                        refreshCompleted = oldState.refreshCompleted + 1,
                         currentPage = 1,
                         data = newData,
                         refreshPosition = if (oldState.data.isEmpty()) 0 else (newData.size - oldSize),
@@ -322,9 +274,10 @@ sealed interface PersonalizedPartialChange : PartialChange<PersonalizedUiState> 
     sealed class LoadMore private constructor() : PersonalizedPartialChange {
         override fun reduce(oldState: PersonalizedUiState): PersonalizedUiState =
             when (this) {
-                Start -> oldState.copy(isLoadingMore = true)
+                Start -> oldState.copy(isLoadingMore = true, error = null)
                 is Success -> oldState.copy(
                     isLoadingMore = false,
+                    error = null,
                     currentPage = currentPage,
                     data = (oldState.data + data).distinctById(),
                 )
@@ -360,6 +313,18 @@ data class PersonalizedUiState(
     val refreshPosition: Int = 0,
 ): UiState
 
+/** null disables filtering. An empty set must never expose unfiltered posts while follows load. */
+internal fun PersonalizedUiState.forForums(allowed: Set<Long>?): PersonalizedUiState {
+    if (allowed == null) return this
+    var visibleBeforeMarker = 0
+    val rows = data.filterIndexed { index, item ->
+        val visible = item.thread.get { forumId } in allowed
+        if (visible && index < refreshPosition) visibleBeforeMarker++
+        visible
+    }.toImmutableList()
+    return copy(data = rows, refreshPosition = visibleBeforeMarker)
+}
+
 sealed interface PersonalizedUiEvent : UiEvent {
-    data class RefreshSuccess(val count: Int) : PersonalizedUiEvent
+    data class RefreshSuccess(val forumIds: List<Long>) : PersonalizedUiEvent
 }

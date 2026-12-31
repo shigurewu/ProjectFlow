@@ -71,8 +71,7 @@ fun ForumDetailPage(
     viewModel: ForumDetailViewModel = pageViewModel(),
 ) {
     LazyLoad(loaded = viewModel.initialized) {
-        viewModel.send(ForumDetailUiIntent.Load(forumId))
-        viewModel.initialized = true
+        viewModel.initialize(listOf(ForumDetailUiIntent.Load(forumId)))
     }
 
     val isLoading by viewModel.uiState.collectPartialAsState(

@@ -93,7 +93,7 @@ object StringUtil {
     private val memeDrawableCache = LruCache<String, Drawable>(64)
 
     /** 加载中的 URL（去重，防止重复请求） */
-    private val memeLoadingUrls: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val memeLoadingUrls: MutableSet<String> = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     private val memeLoadScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 

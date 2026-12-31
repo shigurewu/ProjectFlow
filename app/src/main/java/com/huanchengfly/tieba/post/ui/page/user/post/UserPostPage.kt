@@ -106,8 +106,7 @@ fun UserPostPage(
     val scope = rememberCoroutineScope()
 
     LazyLoad(loaded = viewModel.initialized) {
-        viewModel.send(UserPostUiIntent.Refresh(uid, isThread))
-        viewModel.initialized = true
+        viewModel.initialize(listOf(UserPostUiIntent.Refresh(uid, isThread)))
     }
 
     val isRefreshing by viewModel.uiState.collectPartialAsState(

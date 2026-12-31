@@ -93,12 +93,19 @@ object DatabaseUtil {
     }
 
     // Finish pending edits even if their editor is closed immediately.
-    fun updateDraft(hash: String, content: String) {
+    fun updateDraft(hash: String, content: String) = writeDraft(hash, content)
+
+    // An older editor may finish sending while another editor is changing the same target.
+    fun clearSentDraft(hash: String, sent: String) = writeDraft(hash, "", expected = sent)
+
+    private fun writeDraft(hash: String, content: String, expected: String? = null) {
         draftScope.launch {
             draftLock.withLock {
                 try {
-                    if (content.isEmpty()) appDatabase.draftDao().deleteByHash(hash)
-                    else appDatabase.draftDao().upsert(Draft(hash = hash, content = content))
+                    val drafts = appDatabase.draftDao()
+                    if (expected != null && drafts.getByHash(hash)?.content != expected) return@withLock
+                    if (content.isEmpty()) drafts.deleteByHash(hash)
+                    else drafts.upsert(Draft(hash = hash, content = content))
                 } catch (error: android.database.SQLException) {
                     Log.e("ReplyDraft", "Could not save reply draft", error)
                 }
@@ -168,8 +175,10 @@ object DatabaseUtil {
     fun getImUnreadCountFlow(uid: String): Flow<Int?> =
         appDatabase.imSessionDao().getUnreadCountFlow(uid)
 
-    fun getImMessageFlow(uid: String, peerUid: Long): Flow<List<ImMessage>> =
-        appDatabase.imMessageDao().getFlowByPeer(uid, peerUid)
+    internal val imMessages get() = appDatabase.imMessageDao()
+
+    fun observeImPeer(uid: String, peerUid: Long): Flow<ImSession?> =
+        appDatabase.imSessionDao().observePeer(uid, peerUid)
 
     suspend fun getImSession(uid: String, peerUid: Long): ImSession? =
         appDatabase.imSessionDao().getByPeerUid(uid, peerUid)

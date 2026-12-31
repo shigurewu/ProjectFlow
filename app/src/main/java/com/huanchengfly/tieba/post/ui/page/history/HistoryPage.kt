@@ -18,10 +18,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.Icon
-import androidx.compose.material.IconButton
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.rememberScaffoldState
@@ -29,7 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,7 +67,7 @@ fun HistoryPage(
     key(owner) {
         val coroutineScope = rememberCoroutineScope()
         val scaffoldState = rememberScaffoldState()
-        val context = LocalContext.current
+        val resources = LocalResources.current
         val confirmClear = rememberDialogState()
         ConfirmDialog(
             dialogState = confirmClear,
@@ -79,26 +79,25 @@ fun HistoryPage(
                         HistoryUtil.deleteAll(owner)
                         if (localDataOwner(AccountUtil.currentAccount?.uid) == owner) {
                             emitGlobalEvent(HistoryListUiEvent.DeleteAll)
-                            scaffoldState.snackbarHostState.showSnackbar(context.getString(R.string.toast_clear_success))
+                            scaffoldState.snackbarHostState.showSnackbar(resources.getString(R.string.toast_clear_success))
                         }
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {
-                        scaffoldState.snackbarHostState.showSnackbar(context.getString(R.string.toast_clear_failure, error.localizedMessage.orEmpty()))
+                        scaffoldState.snackbarHostState.showSnackbar(resources.getString(R.string.toast_clear_failure, error.localizedMessage.orEmpty()))
                     }
                 }
             },
         )
         MyScaffold(
-            backgroundColor = if (glass) androidx.compose.material3.MaterialTheme.colorScheme.background.copy(alpha = 1f)
-                else MaterialTheme.colors.background,
+            backgroundColor = MaterialTheme.colorScheme.background.copy(alpha = 1f),
             scaffoldState = scaffoldState,
             topBar = {
                 TitleCentredToolbar(
                     title = {
                         Text(
                             text = stringResource(id = R.string.title_history),
-                            fontWeight = FontWeight.Bold, style = MaterialTheme.typography.h6
+                            fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge
                         )
                     },
                     navigationIcon = {

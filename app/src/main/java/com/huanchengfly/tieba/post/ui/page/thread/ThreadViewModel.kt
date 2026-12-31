@@ -71,7 +71,7 @@ internal suspend fun collectRepliesThroughTarget(
 ): ThreadPartialChange.Load.Success {
     val replies = linkedMapOf<Long, PostItemData>()
     fun append(page: ThreadPartialChange.Load.Success) {
-        page.data.forEach { reply -> replies.putIfAbsent(reply.post.get { id }, reply) }
+        page.data.forEach { reply -> replies.getOrPut(reply.post.get { id }) { reply } }
     }
 
     var current = firstPage

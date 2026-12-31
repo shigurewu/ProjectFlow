@@ -69,6 +69,7 @@ fun OKSignSettingsPage(
         },
     ) { paddingValues ->
         val context = LocalContext.current
+        val resources = androidx.compose.ui.platform.LocalResources.current
         val snackbarHostState = LocalSnackbarHostState.current
         // 自动签到开启后时间选择行才可用（替代旧 PrefsScreen 的 depend）
         val autoSignEnabled by context.dataStore.collectPreferenceAsState(
@@ -130,7 +131,7 @@ fun OKSignSettingsPage(
                         title = stringResource(id = R.string.title_auto_sign_time),
                         key = "auto_sign_time",
                         defaultValue = "09:00",
-                        summary = { context.getString(R.string.summary_auto_sign_time, it) },
+                        summary = { resources.getString(R.string.summary_auto_sign_time, it) },
                         dialogTitle = stringResource(id = R.string.title_auto_sign_time),
                         enabled = autoSignEnabled
                     )
@@ -160,7 +161,7 @@ fun OKSignSettingsPage(
                                     context.requestIgnoreBatteryOptimizations()
                                 } else {
                                     coroutineScope.launch {
-                                        snackbarHostState.showSnackbar(context.getString(R.string.toast_ignore_battery_optimization_already))
+                                        snackbarHostState.showSnackbar(resources.getString(R.string.toast_ignore_battery_optimization_already))
                                     }
                                 }
                             }

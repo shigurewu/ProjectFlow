@@ -40,8 +40,7 @@ fun SearchThreadPage(
 ) {
     val navigator = LocalNavigator.current
     LazyLoad(loaded = viewModel.initialized) {
-        viewModel.send(SearchThreadUiIntent.Refresh(keyword, initialSortType))
-        viewModel.initialized = true
+        viewModel.initialize(listOf(SearchThreadUiIntent.Refresh(keyword, initialSortType)))
     }
     val currentKeyword by viewModel.uiState.collectPartialAsState(
         prop1 = SearchThreadUiState::keyword,

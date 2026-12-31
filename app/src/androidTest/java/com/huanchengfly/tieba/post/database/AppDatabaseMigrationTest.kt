@@ -13,7 +13,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Room 迁移回归测试：从 v39 的真实 schema 出发，逐级迁移到 v43，
+ * Room 迁移回归测试：从 v39 的真实 schema 出发，逐级迁移到 v44，
  * 校验表结构、种子数据保留与 IM 新表可用性。
  *
  * 迁移路径必须与 [DatabaseModule.ALL_MIGRATIONS] 完全一致；
@@ -65,13 +65,13 @@ class AppDatabaseMigrationTest {
         db.close()
     }
 
-    /** v39 → v43 全链路：结构通过 Room 校验，种子数据完整保留 */
+    /** v39 → v44 全链路：结构通过 Room 校验，种子数据完整保留 */
     @Test
-    fun migrate39To43_keepsDataAndQuarantinesLegacyHistory() = runBlocking {
-        val dbName = "migr-39-43.db"
+    fun migrate39To44_keepsDataAndQuarantinesLegacyHistory() = runBlocking {
+        val dbName = "migr-39-44.db"
         createV39Database(dbName)
 
-        val db = helper.runMigrationsAndValidate(dbName, 43, true, *DatabaseModule.ALL_MIGRATIONS)
+        val db = helper.runMigrationsAndValidate(dbName, 44, true, *DatabaseModule.ALL_MIGRATIONS)
 
         // account：39 的 sToken 列在 38/39 重建后仍在，数据保留
         db.query("SELECT uid, name, bduss, stoken, nameshow, loadSuccess FROM account").use { c ->
@@ -122,6 +122,27 @@ class AppDatabaseMigrationTest {
             assertTrue(c.moveToFirst()); assertEquals(1L, c.getLong(0))
         }
         db.close()
+    }
+
+    @Test
+    fun migrate43To44_preservesSameTimestampMessagesAndAddsPagingIndices() = runBlocking {
+        val name = "migr-43-44.db"
+        helper.createDatabase(name, 43).use { old ->
+            old.execSQL(
+                "INSERT INTO im_message (uid,peerUid,groupId,msgId,msgType,content,createTime,fromUid,isMine) " +
+                    "VALUES ('u1',1,7,1,1,'a',10,1,0), ('u1',1,7,2,1,'b',10,1,0)"
+            )
+        }
+        helper.runMigrationsAndValidate(name, 44, true, *DatabaseModule.ALL_MIGRATIONS).use { db ->
+            db.query("SELECT msgId,content FROM im_message ORDER BY createTime DESC, msgId DESC").use { c ->
+                assertEquals(2, c.count)
+                assertTrue(c.moveToFirst())
+                assertEquals(2L, c.getLong(0))
+                assertEquals("b", c.getString(1))
+                assertTrue(c.moveToNext())
+                assertEquals("a", c.getString(1))
+            }
+        }
     }
 
     /** v41 → v42：老用户升级路径，只新增 IM 表 */

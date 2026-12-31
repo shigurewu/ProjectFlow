@@ -115,7 +115,7 @@ class UpdateChecker @Inject constructor(
             changelog = body?.takeIf { it.isNotBlank() },
             prerelease = prerelease,
             htmlUrl = htmlUrl,
-            apk = findApk(version)?.let { ReleaseInfo.ApkAsset(it.name, it.downloadUrl, it.size) },
+            apk = findApk(version)?.let { ReleaseInfo.ApkAsset(it.name, it.downloadUrl, it.size, it.digest) },
         )
     }
 
