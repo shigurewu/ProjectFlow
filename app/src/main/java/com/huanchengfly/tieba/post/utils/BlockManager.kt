@@ -108,8 +108,8 @@ object BlockManager {
             author_id.takeIf { it != 0L } ?: (author?.id ?: -1),
             author?.name?.ifEmpty { author.nameShow })
 
-    fun SubPostList.shouldBlock(): Boolean =
-        shouldBlock(content.plainText) || shouldBlock(
+    fun SubPostList.shouldBlock(text: String = content.plainText): Boolean =
+        BlockManager.shouldBlock(text) || shouldBlock(
             author_id.takeIf { it != 0L } ?: (author?.id ?: -1),
             author?.name?.ifEmpty { author.nameShow })
 

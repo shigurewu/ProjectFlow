@@ -33,7 +33,7 @@ fc2523f646feaea5ce47c0cd68bf4d564c016d5c25857c54a704a173d7be1278  app/src/main/j
 441d2b66e0e7d6d9a2a9868fae2b6bf651de358200ed708734b3f8b28555f70c  app/src/main/java/com/huanchengfly/tieba/post/Consts.kt
 a0e9e7a27d99cb158f91074e331748d6828c6236810f3791a5bd436becf3b89f  app/src/main/java/com/huanchengfly/tieba/post/DataStore.kt
 4e90fb5ea21b396f7a7bd32042feec36407ed225f8ed368bbb41ccfa54857a70  app/src/main/java/com/huanchengfly/tieba/post/Extensions.kt
-f23dd437eea21a9495d28ed2f34a6e682a78b6d36516787f0e2d3b2e13631a8e  app/src/main/java/com/huanchengfly/tieba/post/MainActivityV2.kt
+698ac645cb9140ff800916c30d4ec9229b68d849bd6ffe79564ac8253383233a  app/src/main/java/com/huanchengfly/tieba/post/MainActivityV2.kt
 ee525ef95ebb40958d1db00db11be7058c023b331f2879a716a157f547038e76  app/src/main/java/com/huanchengfly/tieba/post/TextScale.kt
 a5744c8c7fc4b0f08368f45f845198b24fcfe7dfa0ff640fc8a8ba37c038702d  app/src/main/java/com/huanchengfly/tieba/post/activities/AppFontSizeActivity.kt
 acc1d09ec57a9c6390cd9e14e3debf981d2a1cfb83727ef4b55ebbbfafc02a5b  app/src/main/java/com/huanchengfly/tieba/post/activities/BaseActivity.kt
@@ -125,7 +125,7 @@ f172212b1ab1e152de4b7c1354cea31816980ba41963688bda4113c3b83e6e3f  app/src/main/j
 02c0675e1c9d306c14231619de9e6861a8ad0ca9864bd6f5eb78c84975acab69  app/src/main/java/com/huanchengfly/tieba/post/api/models/UserPostBean.kt
 c51d6071997068eba44f8705096eea3fe9d28c246d4d0ffc82918e4009455f6e  app/src/main/java/com/huanchengfly/tieba/post/api/models/WebReplyResultBean.java
 cf27d943c03b6835de433d4cf47af8f417532ce6de5e078a2dc4584fed802aa3  app/src/main/java/com/huanchengfly/tieba/post/api/models/WebUploadPicBean.java
-3b863861318c3f5ada93a623bc7e1d4613b4622791194a5e57122657abe8d8c3  app/src/main/java/com/huanchengfly/tieba/post/api/models/protos/Extensions.kt
+57571ed8dca45817d2f745621a4eda21226bad8682504a6ae7493ebc17f881fa  app/src/main/java/com/huanchengfly/tieba/post/api/models/protos/Extensions.kt
 277d8361324a05fbfe7c2202a7e5e5e75415bbcbee97ad95fe5d30c8ef1f30d0  app/src/main/java/com/huanchengfly/tieba/post/api/models/web/ForumBean.java
 40bbb24277ecdf0c3b5c7355a37df57f22be578cce06543b8921cadb18909548  app/src/main/java/com/huanchengfly/tieba/post/api/models/web/ForumHome.kt
 10318ad591a2c17128a7eaf53da589b2f3e129bf2438066ed99abb2ac22e046d  app/src/main/java/com/huanchengfly/tieba/post/api/models/web/HotMessageListBean.java
@@ -179,7 +179,7 @@ b5cd2f53f652dfa3a632799ff3fcb690c5bee5871eb62e109859be5a665ebc8e  app/src/main/j
 7460a552315d57887e63e0c8a81e1b4ca923613a328a290a3822fcae8cb069d1  app/src/main/java/com/huanchengfly/tieba/post/arch/ComposeHolder.kt
 12dc9d198d42010fff2621fe150f8c37074fb731d67f8651fd361256b08a72bc  app/src/main/java/com/huanchengfly/tieba/post/arch/ExhaustMap.kt
 60148187cfb7479fa05c6b2ab9efb0b43cff583c3dd6cfd4595327a1968aa739  app/src/main/java/com/huanchengfly/tieba/post/arch/Extensions.kt
-3a14283c3c3b8bef0f71a9009e3b1d5ae15b5d006f9a5206ee0c6216fa55c33f  app/src/main/java/com/huanchengfly/tieba/post/arch/GlobalEvent.kt
+cd1b60c6e5944f2c662f940c02771231bed845e1a9085f789fe34a747439f6c9  app/src/main/java/com/huanchengfly/tieba/post/arch/GlobalEvent.kt
 822154857e04d1ab554c20b8dfbf41d921b7e030c3ee4eae0dbc260e53d91fc2  app/src/main/java/com/huanchengfly/tieba/post/arch/PartialChange.kt
 6a1b0e55226290a189e026b68c5d2ec6920db12af45c0447e2b4dedb8a7a0575  app/src/main/java/com/huanchengfly/tieba/post/arch/SystemIconContrast.kt
 76d0f9f0b883a49bea334fda3b6dfefca4a0e5f118306a6dd9163f54be65d663  app/src/main/java/com/huanchengfly/tieba/post/arch/UiEvent.kt
@@ -420,17 +420,18 @@ e7d63ebe1573c25f1711023fb5353ca7fcb4037204bfd7829c509cca490cf40b  app/src/main/j
 db42148848eab44394b1a12d2d2c11d1626821b2cf58bfd6cd35df38baaea3d2  app/src/main/java/com/huanchengfly/tieba/post/ui/page/settings/oksign/OKSignSettingsPage.kt
 b9573e003f956c17ed1eb35459fb190ce24ccf9854239dce6a136bdbea65bdae  app/src/main/java/com/huanchengfly/tieba/post/ui/page/settings/search/SettingsSearchIndex.kt
 4f193273d9ffc1bd352c45d72ee11f329e8a41d7eadbb11211d71267b8b52d0f  app/src/main/java/com/huanchengfly/tieba/post/ui/page/settings/search/SettingsSearchPage.kt
+39b63a3d8e8b41e5b54f7200add6c2a8aad91de7f974d076bed533966868a1b9  app/src/main/java/com/huanchengfly/tieba/post/ui/page/subposts/ReplyPhotos.kt
 cc5252646c1e8975f8a311b759cd2f518663f49bfdaaa7ecdefa5f9743edc1df  app/src/main/java/com/huanchengfly/tieba/post/ui/page/subposts/SubPostReplyBar.kt
-0661f3da177f28090a708f2345688a65967885794c1e0bde22efb3fb74a066b6  app/src/main/java/com/huanchengfly/tieba/post/ui/page/subposts/SubPostsPage.kt
-15c6ecc731c36ec26a427638fa235979a0f8a51499fc2f599d5871e24ac7fb02  app/src/main/java/com/huanchengfly/tieba/post/ui/page/subposts/SubPostsViewModel.kt
+3b25e6f1bcfc7f3b63e37f52a4a233119be1aa7caf49391f3f7baf7e46426789  app/src/main/java/com/huanchengfly/tieba/post/ui/page/subposts/SubPostsPage.kt
+dd52ed428bfcf7cdcfbc08fd2fdbb0c203f21daba0a041b53d65deb7a1897996  app/src/main/java/com/huanchengfly/tieba/post/ui/page/subposts/SubPostsViewModel.kt
 387fb6e33787d30e380b2029b96d430b642bedadddd125b03cda898197ea0852  app/src/main/java/com/huanchengfly/tieba/post/ui/page/thread/GlassThreadControls.kt
 0ad973123a22579a32646f8918b7bb5fcbb8542e90543dd373b451f57e4b8cc5  app/src/main/java/com/huanchengfly/tieba/post/ui/page/thread/InlineReplies.kt
 7659bf2ed3796e42f414e3685d27d2de4ecad0e940233a350bd3724e4ae6f913  app/src/main/java/com/huanchengfly/tieba/post/ui/page/thread/PollFraction.kt
 75048d2718eeb8250a1ebb615acd3b0d973158ad2297db1ba3bde4accc7fdf9d  app/src/main/java/com/huanchengfly/tieba/post/ui/page/thread/QuickReplyControls.kt
 41097d8082b9a988e4c039648fbbc347b41207f21df27b5a75eb0b90a04bf3e8  app/src/main/java/com/huanchengfly/tieba/post/ui/page/thread/ReplyFrame.kt
-f871f5d2a5f42cbafcfe0930a848025e181e63c5a8d261cd647420e2a2e59475  app/src/main/java/com/huanchengfly/tieba/post/ui/page/thread/ThreadPage.kt
+3cac4a50abdc070e41fd5ade521465e0b1505972a45b24a488cd1f4a9a23dad0  app/src/main/java/com/huanchengfly/tieba/post/ui/page/thread/ThreadPage.kt
 d4d62342f6f562e4b5cb75a0756b97d050ca8004d81f832d546ec46a0121072d  app/src/main/java/com/huanchengfly/tieba/post/ui/page/thread/ThreadPoll.kt
-c16021c6d3039941530e12d9eea7be8b2966f3e49470512dcc0b42513336bfc4  app/src/main/java/com/huanchengfly/tieba/post/ui/page/thread/ThreadViewModel.kt
+b199ab64e8d1a9fe57569c90b651dfe807c825ad24a894787fee817aa18f7812  app/src/main/java/com/huanchengfly/tieba/post/ui/page/thread/ThreadViewModel.kt
 a4318991b9e50e09b5773aa37301b7f2873fa94e7128a0ecf8f71cd6fcec9755  app/src/main/java/com/huanchengfly/tieba/post/ui/page/threadstore/ThreadStorePage.kt
 9e96ff446be3577e71e334e9de9fad709f02bf03871a9f50d7c1beecd185f222  app/src/main/java/com/huanchengfly/tieba/post/ui/page/threadstore/ThreadStoreSearch.kt
 b4db2bb89f99c2927cfaef776ec2c83cbcbb7d03c4679deaabcd2577d3244e88  app/src/main/java/com/huanchengfly/tieba/post/ui/page/threadstore/ThreadStoreViewModel.kt
@@ -531,7 +532,7 @@ f47344d46ff93ca7f2055b4fad6ae2295b4a8fa14301419e7f25cf18edd9be59  app/src/main/j
 f96fc2a5027c65e12a831cc52a628cd097d8eaa8af400f690508819553e2ff13  app/src/main/java/com/huanchengfly/tieba/post/ui/widgets/compose/ThreadPhotoPreviews.kt
 1a68aba7d55ad73f1256fef1b8d6b4e471d89f31a2f2f75192d152db50e3b529  app/src/main/java/com/huanchengfly/tieba/post/ui/widgets/compose/ThreadTransition.kt
 277b67ad78f8d381659c5b08f37261bdc40a596682c2fe75e764baeacab99a59  app/src/main/java/com/huanchengfly/tieba/post/ui/widgets/compose/Toolbar.kt
-458b88ca996f3e91939de1f793679a7dcb9977aacb03a104fb9646d2099c74df  app/src/main/java/com/huanchengfly/tieba/post/ui/widgets/compose/UpdateDialog.kt
+512c42ec0122beb534b8f02b268b55b8469cdc8d663b8883563f3be6f5884067  app/src/main/java/com/huanchengfly/tieba/post/ui/widgets/compose/UpdateDialog.kt
 98122967897d9f026151dc074d4407abd7b8f14cd0b71d78d25efc3c91304407  app/src/main/java/com/huanchengfly/tieba/post/ui/widgets/compose/Voices.kt
 ce4c39b36e561f086e1560335328924f0b76180d607775425b0d3b4be66af461  app/src/main/java/com/huanchengfly/tieba/post/ui/widgets/compose/WebView.kt
 b4518a4c9f5574ca0518d26b5f5d0b17ebe923c0fabf71261c19ae563e8e5359  app/src/main/java/com/huanchengfly/tieba/post/ui/widgets/compose/dialogs/AnyPopDialog.kt
@@ -594,7 +595,7 @@ b37fa141a78d3d217818169e5510d99f8e9ac168682abde030c1cb7f0631561b  app/src/main/j
 62f7522e692e52836dcb49feda713b0829bb89bcd9b91ff1a8547f5524587afe  app/src/main/java/com/huanchengfly/tieba/post/utils/AppPreferencesUtils.kt
 3a5a195f77375af0888ffecf33f1bf3e4804cac1b5fc82fef12c4de91bdf7f12  app/src/main/java/com/huanchengfly/tieba/post/utils/AssetUtil.java
 4ff54d70290f03aaba9d43a3947c7342c9b19ab60135f0f1d376d88d2d1b6d42  app/src/main/java/com/huanchengfly/tieba/post/utils/BilibiliUtil.kt
-7f1ee8a9f5494a4ddd58cedc54a3478cd3786d098da198655e4b2860fb5fad6f  app/src/main/java/com/huanchengfly/tieba/post/utils/BlockManager.kt
+19b5f785933d4ba11c4c151f23669ad51311ad228e29640b0a24e01daaccd57e  app/src/main/java/com/huanchengfly/tieba/post/utils/BlockManager.kt
 5f40dc820b89e03bb769dee5c5ac73b0a2da4fbde50c28b674827307ebee8652  app/src/main/java/com/huanchengfly/tieba/post/utils/CacheUtil.java
 465ff43335cb5441235fbcbc487dc1309d5cb7477e3acbaad48f84a540302177  app/src/main/java/com/huanchengfly/tieba/post/utils/ClientUtils.kt
 caacab98bf7dc79582dea0bf549237f214870d4f290af77b4e0cbad7a4965079  app/src/main/java/com/huanchengfly/tieba/post/utils/ClipBoardUtils.kt
@@ -1296,6 +1297,9 @@ bff8d58b2cad489dbe2ec4fa273e7df5b614ea71da1ca843601540b2926c74cc  app/src/test/j
 c709423a6ea175762a68738006959243a80b80fb4d4142555654d772bccd96ba  app/src/test/java/com/huanchengfly/tieba/post/ui/page/main/MainRouteTest.kt
 f92795e570a8fef2450cf4e9547083367a5cf8337e33b19a989380b2db9892c5  app/src/test/java/com/huanchengfly/tieba/post/ui/page/reply/ReplyImagesTest.kt
 0d2c63c26668d542660e7490b40e231f5124987d57407c431c3f48be8ae8250e  app/src/test/java/com/huanchengfly/tieba/post/ui/page/settings/block/blocklist/KeywordRuleTest.kt
+4563df469969352f1cb9dd9c9ea085b1dbaa5796c15eb850354a7af43065500b  app/src/test/java/com/huanchengfly/tieba/post/ui/page/subposts/ReplyHeaderDragTest.kt
+d2f14d7d57477d912a389da7b89c5094cb141dd7368c849d920a56b0629cd9bf  app/src/test/java/com/huanchengfly/tieba/post/ui/page/subposts/ReplyPhotosTest.kt
+ec745a4f48cafa38a6ac886d8564c60ffd8222386178e4af753e8030dde01f5b  app/src/test/java/com/huanchengfly/tieba/post/ui/page/subposts/SubPostsStateTest.kt
 139e3e3986e03ffe94c849c04963fb7ca59af92aad3b6d6cb829525aed1d0f6a  app/src/test/java/com/huanchengfly/tieba/post/ui/page/thread/PollFractionTest.kt
 4593aa4964f0e5c1b4b244641dc5318fc3af8bc6c4a7f676361729b753ac10df  app/src/test/java/com/huanchengfly/tieba/post/ui/page/thread/ThreadPreviousRepliesTest.kt
 3f46787e81080a917336f3252a8248279786152a7a21ae69949b277649904054  app/src/test/java/com/huanchengfly/tieba/post/ui/page/threadstore/ThreadStoreSearchTest.kt
@@ -1308,6 +1312,7 @@ c966ace2d5b4311272e2debb994492241c53b79bac08a5b0c6371adf639da76b  app/src/test/j
 a7d6a68893ffe7dc7fbffffb97aa1d10f354f38775bef53f30ab2b8a3f481f44  app/src/test/java/com/huanchengfly/tieba/post/ui/theme/flow/NavigationGestureTest.kt
 93a4c65d6acd1669f565989bb4b82330f023fe002e59bf09f2de54be3c499cee  app/src/test/java/com/huanchengfly/tieba/post/ui/theme/flow/NavigationMotionTest.kt
 ab67be31a90f4ab3602f435685a960493ac0f5503c79eabf027b8ff2a5babbfa  app/src/test/java/com/huanchengfly/tieba/post/ui/theme/flow/PixelChromeTest.kt
+ebfd678d5334d7e17f9e178ba377c1565fc70162a03e23a112e299cca3e796e6  app/src/test/java/com/huanchengfly/tieba/post/ui/widgets/compose/ChangelogTest.kt
 21ff685269d8c91e73f398c1bbd4519f17971a75f8790676396d97168dc03f92  app/src/test/java/com/huanchengfly/tieba/post/ui/widgets/compose/ClickGateTest.kt
 1324818149d03654fefc077d2613f17f0c0708493d58cc36dcdc16c5511bb5c9  app/src/test/java/com/huanchengfly/tieba/post/ui/widgets/compose/FeedPhotoRowsTest.kt
 1825438c1b61b84ccaba7e10c45ce5883d76163983770967a465e1a8390af278  app/src/test/java/com/huanchengfly/tieba/post/ui/widgets/compose/GlassPullRefreshStateTest.kt

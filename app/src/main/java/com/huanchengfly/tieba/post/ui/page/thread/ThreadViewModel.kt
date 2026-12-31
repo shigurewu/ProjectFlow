@@ -34,7 +34,6 @@ import com.huanchengfly.tieba.post.arch.UiIntent
 import com.huanchengfly.tieba.post.arch.UiState
 import com.huanchengfly.tieba.post.arch.exhaustMap
 import com.huanchengfly.tieba.post.arch.wrapImmutable
-import com.huanchengfly.tieba.post.removeAt
 import com.huanchengfly.tieba.post.repository.EmptyDataException
 import com.huanchengfly.tieba.post.repository.PbPageRepository
 import com.huanchengfly.tieba.post.ui.common.PbContentRender
@@ -229,6 +228,8 @@ class ThreadViewModel @Inject constructor() :
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<ThreadUiIntent.AgreePost>()
                     .flatMapConcat { it.producePartialChange() },
+                intentFlow.filterIsInstance<ThreadUiIntent.PostDeleted>()
+                    .map { ThreadPartialChange.DeletePost.Success(it.postId, it.subPostId) },
                 intentFlow.filterIsInstance<ThreadUiIntent.DeletePost>()
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<ThreadUiIntent.DeleteThread>()
@@ -665,6 +666,8 @@ class ThreadViewModel @Inject constructor() :
 }
 
 sealed interface ThreadUiIntent : UiIntent {
+    data class PostDeleted(val postId: Long, val subPostId: Long?) : ThreadUiIntent
+
     data class Init(
         val threadId: Long,
         val forumId: Long? = null,
@@ -1388,9 +1391,27 @@ sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
     sealed class DeletePost : ThreadPartialChange {
         override fun reduce(oldState: ThreadUiState): ThreadUiState = when (this) {
             is Success -> {
-                val deletedPostIndex = oldState.data.indexOfFirst { it.post.get { id } == postId }
+                fun ImmutableList<PostItemData>.withoutDeleted(): ImmutableList<PostItemData> {
+                    if (none { it.post.get { id } == postId }) return this
+                    if (subPostId == null) return filterNot { it.post.get { id } == postId }.toImmutableList()
+                    return map { item ->
+                        val post = item.post.get()
+                        if (post.id != postId) return@map item
+                        val preview = post.sub_post_list
+                        item.copy(
+                            post = post.copy(
+                                sub_post_number = (post.sub_post_number - 1).coerceAtLeast(0),
+                                sub_post_list = preview?.copy(
+                                    sub_post_list = preview.sub_post_list.filterNot { it.id == subPostId }
+                                ),
+                            ).wrapImmutable(),
+                            subPosts = item.subPosts.filterNot { it.id == subPostId }.toImmutableList(),
+                        )
+                    }.toImmutableList()
+                }
                 oldState.copy(
-                    data = oldState.data.removeAt(deletedPostIndex),
+                    data = oldState.data.withoutDeleted(),
+                    latestPosts = oldState.latestPosts.withoutDeleted(),
                 )
             }
 
@@ -1398,7 +1419,8 @@ sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
         }
 
         data class Success(
-            val postId: Long
+            val postId: Long,
+            val subPostId: Long? = null,
         ) : DeletePost()
 
         data class Failure(
@@ -1490,7 +1512,8 @@ data class PostItemData(
 data class SubPostItemData(
     val subPost: ImmutableHolder<SubPostList>,
     val subPostContent: AnnotatedString,
-    val blocked: Boolean = subPost.get { shouldBlock() },
+    val parts: ImmutableList<PbContentRender>,
+    val blocked: Boolean = subPost.get { shouldBlock(parts.joinToString("\n")) },
 ) {
     val id: Long
         get() = subPost.get { id }

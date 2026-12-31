@@ -116,61 +116,22 @@ fun ThreadInfo.updateCollectStatus(
     this
 }
 
-fun Post.updateAgreeStatus(
-    hasAgree: Int
-) = if (agree != null) {
-    if (hasAgree != agree.hasAgree) {
-        if (hasAgree == 1) {
-            copy(
-                agree = agree.copy(
-                    agreeNum = agree.agreeNum + 1,
-                    diffAgreeNum = agree.diffAgreeNum + 1,
-                    hasAgree = 1
-                )
-            )
-        } else {
-            copy(
-                agree = agree.copy(
-                    agreeNum = agree.agreeNum - 1,
-                    diffAgreeNum = agree.diffAgreeNum - 1,
-                    hasAgree = 0
-                )
-            )
-        }
-    } else {
-        this
-    }
-} else {
-    this
+private fun Agree?.withVote(hasAgree: Int): Agree? {
+    val wasLiked = this?.hasAgree == 1
+    if (wasLiked == (hasAgree == 1)) return this
+    val current = this ?: Agree()
+    val delta = if (hasAgree == 1) 1L else -1L
+    return current.copy(
+        hasAgree = hasAgree,
+        agreeNum = (current.agreeNum + delta).coerceAtLeast(0L),
+        diffAgreeNum = current.diffAgreeNum + delta,
+    )
 }
 
-fun SubPostList.updateAgreeStatus(
-    hasAgree: Int
-) = if (agree != null) {
-    if (hasAgree != agree.hasAgree) {
-        if (hasAgree == 1) {
-            copy(
-                agree = agree.copy(
-                    agreeNum = agree.agreeNum + 1,
-                    diffAgreeNum = agree.diffAgreeNum + 1,
-                    hasAgree = 1
-                )
-            )
-        } else {
-            copy(
-                agree = agree.copy(
-                    agreeNum = agree.agreeNum - 1,
-                    diffAgreeNum = agree.diffAgreeNum - 1,
-                    hasAgree = 0
-                )
-            )
-        }
-    } else {
-        this
-    }
-} else {
-    this
-}
+fun Post.updateAgreeStatus(hasAgree: Int) = copy(agree = agree.withVote(hasAgree))
+
+fun SubPostList.updateAgreeStatus(hasAgree: Int) = copy(agree = agree.withVote(hasAgree))
+
 
 fun PostInfoList.updateAgreeStatus(
     hasAgree: Int,
@@ -202,10 +163,14 @@ fun PostInfoList.updateAgreeStatus(
     this
 }
 
-private fun PbContent.mediaDimensions(): Pair<Int, Int> {
-    val width = bsize.substringBefore(',').trim().toIntOrNull() ?: 0
-    val height = bsize.substringAfter(',', "").substringBefore(',').trim().toIntOrNull() ?: 0
-    return if (width > 0 && height > 0) width to height else 0 to 0
+internal fun PbContent.mediaDimensions(): Pair<Int, Int> {
+    fun String.dimensions(): Pair<Int, Int>? {
+        val w = substringBefore(',').trim().toIntOrNull() ?: return null
+        val h = substringAfter(',', "").substringBefore(',').trim().toIntOrNull() ?: return null
+        return if (w > 0 && h > 0) w to h else null
+    }
+    return bsize.dimensions() ?: if (width > 0 && height > 0) width to height
+        else bigSize.dimensions() ?: (0 to 0)
 }
 
 private val PbContent.picUrl: String
@@ -406,14 +371,19 @@ val Post.subPostContents: ImmutableList<AnnotatedString>
 
 val Post.subPosts: ImmutableList<SubPostItemData>
     get() = sub_post_list?.sub_post_list?.map {
+        val parts = it.content.renders
         SubPostItemData(
-            it.wrapImmutable(),
-            it.getContentText(origin_thread_info?.author?.id)
+            subPost = it.wrapImmutable(),
+            subPostContent = it.getContentText(origin_thread_info?.author?.id, parts),
+            parts = parts,
         )
     }?.toImmutableList() ?: persistentListOf()
 
 @OptIn(ExperimentalTextApi::class)
-fun SubPostList.getContentText(threadAuthorId: Long? = null): AnnotatedString {
+fun SubPostList.getContentText(
+    threadAuthorId: Long? = null,
+    parts: List<PbContentRender> = content.renders,
+): AnnotatedString {
     val context = App.INSTANCE
     val accentColor = Color(ThemeUtils.getColorByAttr(context, R.attr.colorNewPrimary))
 
@@ -433,7 +403,7 @@ fun SubPostList.getContentText(threadAuthorId: Long? = null): AnnotatedString {
                     )
                 )
             }
-            if (author?.id == threadAuthorId) {
+            if (threadAuthorId != null && author?.id == threadAuthorId) {
                 appendInlineContent("Lz")
             }
             append(": ")
@@ -441,7 +411,7 @@ fun SubPostList.getContentText(threadAuthorId: Long? = null): AnnotatedString {
     }
 
     // 图片改由列表项直接渲染缩略图，正文里不再拼接「[图片]」占位
-    val contentStrings = content.renders
+    val contentStrings = parts
         .filterNot { it is PicContentRender }
         .map { it.toAnnotationString() }
 

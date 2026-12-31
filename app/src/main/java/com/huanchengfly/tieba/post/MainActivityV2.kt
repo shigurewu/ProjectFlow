@@ -103,6 +103,7 @@ import com.huanchengfly.tieba.post.ui.page.NavGraphs
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.MainPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.SubPostsSheetPageDestination
 import com.huanchengfly.tieba.post.ui.page.main.MAIN_TAB_ID_NOTIFICATION
 import com.huanchengfly.tieba.post.ui.utils.DevicePosture
 import com.huanchengfly.tieba.post.ui.utils.isBookPosture
@@ -712,6 +713,8 @@ class MainActivityV2 : BaseComposeActivity() {
                     val sheet = platformSheet()
                     ModalBottomSheetLayout(
                         bottomSheetNavigator = navigator,
+                        // Only the replies toolbar owns dismissal, even when the list is empty.
+                        sheetGesturesEnabled = currentDestination != SubPostsSheetPageDestination,
                         sheetShape = sheet.shape,
                         sheetElevation = 0.dp,
                         sheetBackgroundColor = sheet.surface,

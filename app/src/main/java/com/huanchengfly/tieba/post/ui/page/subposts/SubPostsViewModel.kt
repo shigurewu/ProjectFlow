@@ -2,6 +2,12 @@ package com.huanchengfly.tieba.post.ui.page.subposts
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import com.huanchengfly.tieba.post.App
+import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.arch.CommonUiEvent
+import com.huanchengfly.tieba.post.arch.GlobalEvent
+import com.huanchengfly.tieba.post.arch.emitGlobalEventSuspend
+import com.huanchengfly.tieba.post.arch.exhaustMap
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.AgreeBean
 import com.huanchengfly.tieba.post.api.models.CommonResponse
@@ -34,7 +40,9 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flatMapConcat
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -51,7 +59,9 @@ class SubPostsViewModel @Inject constructor() :
 
     override fun dispatchEvent(partialChange: SubPostsPartialChange): UiEvent? =
         when (partialChange) {
-            is SubPostsPartialChange.Load.Success -> SubPostsUiEvent.ScrollToSubPosts
+            is SubPostsPartialChange.DeletePost.Failure -> CommonUiEvent.Toast(
+                App.INSTANCE.getString(R.string.toast_delete_failure, partialChange.errorMessage)
+            )
             else -> null
         }
 
@@ -61,32 +71,27 @@ class SubPostsViewModel @Inject constructor() :
         override fun toPartialChangeFlow(intentFlow: Flow<SubPostsUiIntent>): Flow<SubPostsPartialChange> =
             merge(
                 intentFlow.filterIsInstance<SubPostsUiIntent.Load>()
-                    .flatMapConcat { it.producePartialChange() },
-                intentFlow.filterIsInstance<SubPostsUiIntent.LoadMore>()
-                    .flatMapConcat { it.producePartialChange() },
+                    .flatMapLatest { it.producePartialChange() },
+                intentFlow.pageRequests()
+                    .flatMapLatest { it.producePartialChange() },
                 intentFlow.filterIsInstance<SubPostsUiIntent.Agree>()
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<SubPostsUiIntent.DeletePost>()
-                    .flatMapConcat { it.producePartialChange() },
+                    .exhaustMap { it.producePartialChange() },
             )
 
         private fun SubPostsUiIntent.Load.producePartialChange(): Flow<SubPostsPartialChange.Load> =
             TiebaApi.getInstance()
                 .pbFloorFlow(threadId, postId, forumId, page, subPostId)
                 .map<PbFloorResponse, SubPostsPartialChange.Load> { response ->
-                    val post = checkNotNull(response.data_?.post)
-                    val page = checkNotNull(response.data_?.page)
-                    val forum = checkNotNull(response.data_?.forum)
-                    val thread = checkNotNull(response.data_?.thread)
-                    val anti = checkNotNull(response.data_?.anti)
-                    val subPosts = response.data_?.subpost_list.orEmpty().map {
-                        SubPostItemData(
-                            it.wrapImmutable(),
-                            it.content.renders.toImmutableList(),
-                        )
-                    }.toImmutableList()
+                    val data = checkNotNull(response.data_)
+                    val post = checkNotNull(data.post)
+                    val page = checkNotNull(data.page)
+                    val forum = checkNotNull(data.forum)
+                    val thread = checkNotNull(data.thread)
+                    val subPosts = data.subpost_list.map { SubPostItemData(it) }.toImmutableList()
                     SubPostsPartialChange.Load.Success(
-                        anti.wrapImmutable(),
+                        data.anti?.wrapImmutable(),
                         forum.wrapImmutable(),
                         thread.wrapImmutable(),
                         post.wrapImmutable(),
@@ -103,25 +108,25 @@ class SubPostsViewModel @Inject constructor() :
 
         private fun SubPostsUiIntent.LoadMore.producePartialChange(): Flow<SubPostsPartialChange.LoadMore> =
             TiebaApi.getInstance()
-                .pbFloorFlow(threadId, postId, forumId, page, subPostId)
+                .pbFloorFlow(threadId, postId, forumId, page, 0L)
                 .map<PbFloorResponse, SubPostsPartialChange.LoadMore> { response ->
-                    val page = checkNotNull(response.data_?.page)
-                    val subPosts = response.data_?.subpost_list.orEmpty().map {
-                        SubPostItemData(
-                            it.wrapImmutable(),
-                            it.content.renders.toImmutableList(),
-                        )
-                    }.toImmutableList()
+                    val data = checkNotNull(response.data_)
+                    val page = checkNotNull(data.page)
+                    check(page.current_page == this.page) { "Unexpected reply page" }
+                    val returnedPostId = data.post?.id ?: 0L
+                    check(returnedPostId == 0L || returnedPostId == postId) { "Unexpected parent post" }
+                    val subPosts = data.subpost_list.map { SubPostItemData(it) }.toImmutableList()
                     SubPostsPartialChange.LoadMore.Success(
+                        this,
                         subPosts,
                         page.current_page < page.total_page,
-                        page.current_page,
                         page.total_page,
                         page.total_count,
+                        data.anti?.wrapImmutable(),
                     )
                 }
-                .onStart { emit(SubPostsPartialChange.LoadMore.Start) }
-                .catch { emit(SubPostsPartialChange.LoadMore.Failure(it)) }
+                .onStart { emit(SubPostsPartialChange.LoadMore.Start(this@producePartialChange)) }
+                .catch { emit(SubPostsPartialChange.LoadMore.Failure(this@producePartialChange, it)) }
 
         private fun SubPostsUiIntent.Agree.producePartialChange(): Flow<SubPostsPartialChange.Agree> =
             TiebaApi.getInstance()
@@ -149,6 +154,7 @@ class SubPostsViewModel @Inject constructor() :
                     deleteMyPost
                 )
                 .map<CommonResponse, SubPostsPartialChange.DeletePost> {
+                    emitGlobalEventSuspend(GlobalEvent.PostDeleted(threadId, postId, subPostId))
                     SubPostsPartialChange.DeletePost.Success(postId, subPostId)
                 }
                 .catch {
@@ -163,6 +169,11 @@ class SubPostsViewModel @Inject constructor() :
 
 }
 
+// The locator and the footer can ask for the same page before Start reaches the UI.
+// A refresh, deletion or failed request advances the generation, allowing a fresh request.
+internal fun Flow<SubPostsUiIntent>.pageRequests(): Flow<SubPostsUiIntent.LoadMore> =
+    filterIsInstance<SubPostsUiIntent.LoadMore>().distinctUntilChanged()
+
 sealed interface SubPostsUiIntent : UiIntent {
     data class Load(
         val forumId: Long,
@@ -176,8 +187,8 @@ sealed interface SubPostsUiIntent : UiIntent {
         val forumId: Long,
         val threadId: Long,
         val postId: Long,
-        val subPostId: Long = 0L,
-        val page: Int = 1,
+        val page: Int,
+        val generation: Int,
     ) : SubPostsUiIntent
 
     data class Agree(
@@ -204,12 +215,16 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
         override fun reduce(oldState: SubPostsUiState): SubPostsUiState =
             when (this) {
                 is Start -> oldState.copy(
-                    isRefreshing = true
+                    isRefreshing = true, isLoading = false,
+                    loadFailed = false, moreFailed = false,
+                    generation = oldState.generation + 1,
                 )
 
                 is Success -> oldState.copy(
                     isRefreshing = false,
+                    anti = anti ?: oldState.anti,
                     hasMore = hasMore,
+                    firstPage = currentPage,
                     currentPage = currentPage,
                     totalPage = totalPage,
                     totalCount = totalCount,
@@ -217,18 +232,18 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
                     thread = thread,
                     post = post,
                     postContentRenders = postContentRenders,
-                    subPosts = subPosts,
+                    subPosts = subPosts.distinctBy { it.id }.toImmutableList(),
                 )
 
                 is Failure -> oldState.copy(
-                    isRefreshing = false,
+                    isRefreshing = false, loadFailed = true,
                 )
             }
 
         data object Start : Load()
 
         data class Success(
-            val anti: ImmutableHolder<Anti>,
+            val anti: ImmutableHolder<Anti>?,
             val forum: ImmutableHolder<SimpleForum>,
             val thread: ImmutableHolder<ThreadInfo>,
             val post: ImmutableHolder<Post>,
@@ -243,41 +258,45 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
         data class Failure(val throwable: Throwable) : Load()
     }
 
-    sealed class LoadMore : SubPostsPartialChange {
-        override fun reduce(oldState: SubPostsUiState): SubPostsUiState =
-            when (this) {
-                is Start -> oldState.copy(
-                    isLoading = true
-                )
-
+    sealed class LoadMore(val request: SubPostsUiIntent.LoadMore) : SubPostsPartialChange {
+        override fun reduce(oldState: SubPostsUiState): SubPostsUiState {
+            // A refresh or deletion may invalidate a page while it is in flight.
+            if (oldState.generation != request.generation || oldState.currentPage + 1 != request.page ||
+                oldState.isRefreshing || oldState.parentDeleted) return oldState
+            return when (this) {
+                is Start -> oldState.copy(isLoading = true, moreFailed = false)
                 is Success -> oldState.copy(
                     isLoading = false,
+                    moreFailed = false,
                     hasMore = hasMore,
-                    currentPage = currentPage,
+                    anti = anti ?: oldState.anti,
+                    currentPage = request.page,
                     totalPage = totalPage,
                     totalCount = totalCount,
-                    subPosts = (oldState.subPosts + subPosts).toImmutableList(),
+                    subPosts = (oldState.subPosts + subPosts).distinctBy { it.id }.toImmutableList(),
                 )
-
                 is Failure -> oldState.copy(
-                    isLoading = false,
+                    isLoading = false, moreFailed = true, generation = oldState.generation + 1,
                 )
             }
+        }
 
-        data object Start : LoadMore()
-
-        data class Success(
+        class Start(request: SubPostsUiIntent.LoadMore) : LoadMore(request)
+        class Success(
+            request: SubPostsUiIntent.LoadMore,
             val subPosts: ImmutableList<SubPostItemData>,
             val hasMore: Boolean,
-            val currentPage: Int,
             val totalPage: Int,
             val totalCount: Int,
-        ) : LoadMore()
-
-        data class Failure(val throwable: Throwable) : LoadMore()
+            val anti: ImmutableHolder<Anti>? = null,
+        ) : LoadMore(request)
+        class Failure(request: SubPostsUiIntent.LoadMore, val throwable: Throwable) : LoadMore(request)
     }
 
     sealed class Agree : SubPostsPartialChange {
+        abstract val subPostId: Long?
+        abstract val hasAgreed: Boolean
+
         private fun List<SubPostItemData>.updateAgreeStatus(
             subPostId: Long,
             hasAgreed: Boolean,
@@ -290,55 +309,28 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
                 }
             }.toImmutableList()
 
-        override fun reduce(oldState: SubPostsUiState): SubPostsUiState =
-            when (this) {
-                is Start -> oldState.copy(
-                    post = if (subPostId == null)
-                        oldState.post?.getImmutable { updateAgreeStatus(if (hasAgreed) 1 else 0) }
-                    else
-                        oldState.post,
-                    subPosts = if (subPostId != null)
-                        oldState.subPosts.updateAgreeStatus(subPostId, hasAgreed)
-                    else
-                        oldState.subPosts,
-                )
-
-                is Success -> oldState.copy(
-                    post = if (subPostId == null)
-                        oldState.post?.getImmutable { updateAgreeStatus(if (hasAgreed) 1 else 0) }
-                    else
-                        oldState.post,
-                    subPosts = if (subPostId != null)
-                        oldState.subPosts.updateAgreeStatus(subPostId, hasAgreed)
-                    else
-                        oldState.subPosts,
-                )
-
-                is Failure -> oldState.copy(
-                    post = if (subPostId == null)
-                        oldState.post?.getImmutable { updateAgreeStatus(if (hasAgreed) 1 else 0) }
-                    else
-                        oldState.post,
-                    subPosts = if (subPostId != null)
-                        oldState.subPosts.updateAgreeStatus(subPostId, hasAgreed)
-                    else
-                        oldState.subPosts,
-                )
+        override fun reduce(oldState: SubPostsUiState): SubPostsUiState {
+            val childId = subPostId
+            return if (childId == null) {
+                oldState.copy(post = oldState.post?.getImmutable { updateAgreeStatus(if (hasAgreed) 1 else 0) })
+            } else {
+                oldState.copy(subPosts = oldState.subPosts.updateAgreeStatus(childId, hasAgreed))
             }
+        }
 
         data class Start(
-            val subPostId: Long?,
-            val hasAgreed: Boolean
+            override val subPostId: Long?,
+            override val hasAgreed: Boolean
         ) : Agree()
 
         data class Success(
-            val subPostId: Long?,
-            val hasAgreed: Boolean
+            override val subPostId: Long?,
+            override val hasAgreed: Boolean
         ) : Agree()
 
         data class Failure(
-            val subPostId: Long?,
-            val hasAgreed: Boolean,
+            override val subPostId: Long?,
+            override val hasAgreed: Boolean,
             val throwable: Throwable,
         ) : Agree()
     }
@@ -347,11 +339,17 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
         override fun reduce(oldState: SubPostsUiState): SubPostsUiState = when (this) {
             is Success -> {
                 if (subPostId == null) {
+                    oldState.copy(parentDeleted = true, isLoading = false)
+                } else if (oldState.subPosts.none { it.id == subPostId }) {
                     oldState
                 } else {
+                    val count = (oldState.totalCount - 1).coerceAtLeast(0)
                     oldState.copy(
-                        subPosts = oldState.subPosts.filter { it.id != subPostId }
-                            .toImmutableList(),
+                        generation = oldState.generation + 1,
+                        isLoading = false,
+                        totalCount = count,
+                        hasMore = oldState.hasMore && count > 0,
+                        subPosts = oldState.subPosts.filterNot { it.id == subPostId }.toImmutableList(),
                     )
                 }
             }
@@ -375,14 +373,13 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
 data class SubPostItemData(
     val subPost: ImmutableHolder<SubPostList>,
     val subPostContentRenders: ImmutableList<PbContentRender>,
-    val blocked: Boolean = subPost.get { shouldBlock() },
+    val blocked: Boolean = subPost.get { shouldBlock(subPostContentRenders.joinToString("\n")) },
 ) {
     constructor(
         subPost: SubPostList,
     ) : this(
         subPost.wrapImmutable(),
-        subPost.content.renders.toImmutableList(),
-        subPost.shouldBlock()
+        subPost.content.renders,
     )
 
     val id: Long
@@ -396,10 +393,15 @@ private fun SubPostItemData.updateAgreeStatus(hasAgreed: Int): SubPostItemData =
     copy(subPost = subPost.getImmutable { updateAgreeStatus(hasAgreed) })
 
 data class SubPostsUiState(
+    val generation: Int = 0,
+    val loadFailed: Boolean = false,
+    val moreFailed: Boolean = false,
+    val parentDeleted: Boolean = false,
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
 
     val hasMore: Boolean = true,
+    val firstPage: Int = 1,
     val currentPage: Int = 1,
     val totalPage: Int = 1,
     val totalCount: Int = 0,
@@ -412,6 +414,18 @@ data class SubPostsUiState(
     val subPosts: ImmutableList<SubPostItemData> = persistentListOf(),
 ) : UiState
 
-sealed interface SubPostsUiEvent : UiEvent {
-    data object ScrollToSubPosts : SubPostsUiEvent
+internal fun SubPostsUiState.nextPage(
+    threadId: Long,
+    fallbackForumId: Long,
+    fallbackPostId: Long,
+    retry: Boolean = false,
+): SubPostsUiIntent.LoadMore? {
+    if (post == null || threadId <= 0L) return null
+    if (isRefreshing || isLoading || !hasMore || parentDeleted || loadFailed || (moreFailed && !retry)) return null
+    val pid = post.get { id }.takeIf { it > 0L } ?: fallbackPostId
+    val fid = forum?.get { id }?.takeIf { it > 0L } ?: fallbackForumId
+    if (pid <= 0L || fid <= 0L) return null
+    return SubPostsUiIntent.LoadMore(fid, threadId, pid, currentPage + 1, generation)
 }
+
+sealed interface SubPostsUiEvent : UiEvent

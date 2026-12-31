@@ -43,6 +43,8 @@ sealed interface GlobalEvent : UiEvent {
         val newSubPostId: Long? = null,
     ) : GlobalEvent
 
+    data class PostDeleted(val threadId: Long, val postId: Long, val subPostId: Long?) : GlobalEvent
+
     data class AddThreadSuccess(
         val newThreadId: Long,
         val newPostId: Long,

@@ -287,8 +287,17 @@ private fun VersionChip(text: String) {
 /**
  * 轻量 markdown 清洗（不引入渲染库）：去标题/引用/分隔线/强调/链接/行内代码标记，保留文本与列表。
  */
-private fun renderChangelog(raw: String): String {
-    return raw.lineSequence()
+internal fun renderChangelog(raw: String): String {
+    // GitHub renders these as optional attachments. The in-app dialog is plain text.
+    val body = raw
+        .replace(Regex("""(?is)<details\b[^>]*>.*?</details\s*>"""), "\n")
+        .replace(Regex("""!\[[^]]*]\([^)]*\)"""), "")
+    val checksum = Regex("""(?i)^(?:sha-?256\s*[:：]?\s*)?[a-f0-9]{64}(?:\s+.*)?$""")
+    return body.lineSequence()
+        .filterNot { line ->
+            val text = line.trim().removePrefix("- ").replace("**", "").replace("`", "")
+            line.trimStart().startsWith("```") || checksum.matches(text)
+        }
         .map { line ->
             val l = line.trim()
             when {

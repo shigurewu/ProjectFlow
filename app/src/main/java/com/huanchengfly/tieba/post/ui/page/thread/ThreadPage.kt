@@ -158,7 +158,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material.icons.automirrored.outlined.Comment
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -187,7 +186,6 @@ import com.huanchengfly.tieba.post.api.models.protos.Post
 import com.huanchengfly.tieba.post.api.models.protos.SimpleForum
 import com.huanchengfly.tieba.post.api.models.protos.SubPostList
 import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
-import com.huanchengfly.tieba.post.api.models.protos.renders
 import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.bawuType
 import com.huanchengfly.tieba.post.api.models.protos.plainText
@@ -199,8 +197,8 @@ import com.huanchengfly.tieba.post.arch.onEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
-import com.huanchengfly.tieba.post.models.PhotoViewData
-import com.huanchengfly.tieba.post.models.PicItem
+import com.huanchengfly.tieba.post.ui.page.subposts.ReplyPhotoThumbnail
+import com.huanchengfly.tieba.post.ui.page.subposts.withReplyPhotos
 import com.huanchengfly.tieba.post.models.ThreadHistoryInfoBean
 import com.huanchengfly.tieba.post.models.database.History
 import com.huanchengfly.tieba.post.toJson
@@ -248,7 +246,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.MyBackHandler
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.FontScaleDialog
-import com.huanchengfly.tieba.post.ui.widgets.compose.NetworkImage
 import com.huanchengfly.tieba.post.ui.widgets.compose.OriginThreadCard
 import com.huanchengfly.tieba.post.ui.widgets.compose.PromptDialog
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
@@ -998,6 +995,12 @@ fun ThreadPage(
         )
     }
 
+    onGlobalEvent<GlobalEvent.PostDeleted>(
+        filter = { it.threadId == threadId }
+    ) { event ->
+        viewModel.send(ThreadUiIntent.PostDeleted(event.postId, event.subPostId))
+    }
+
     onGlobalEvent<GlobalEvent.ReplySuccess>(
         filter = { it.threadId == threadId }
     ) { event ->
@@ -1688,7 +1691,7 @@ fun ThreadPage(
                             val posts = data + latestPosts
                             val pictures = firstPostContentRenders + posts.flatMap { post ->
                                 post.contentRenders + post.subPosts.flatMap { reply ->
-                                    reply.subPost.get { content.renders }
+                                    reply.parts.withReplyPhotos(reply.id)
                                 }
                             }
                             ImageUtil.downloadAll(context, pictures.filterIsInstance<PicContentRender>().map { it.originUrl.ifBlank { it.picUrl } })
@@ -2584,7 +2587,7 @@ fun PostCard(
                         InlineReplies(Modifier.fillMaxWidth()) {
                             val hideBlocked = context.appPreferences.hideBlockedContent
                             val previewReplies = remember(subPosts, hideBlocked) {
-                                subPosts.asSequence().filterNot { hideBlocked && it.blocked }.take(2).toList()
+                                subPosts.asSequence().filterNot { hideBlocked && it.blocked }.take(4).toList()
                             }
                             val singleInlineReply = post.sub_post_number == 1 && previewReplies.size == 1
                             val truncatedPreviews = remember(previewReplies) { androidx.compose.runtime.mutableStateMapOf<Long, Boolean>() }
@@ -2606,6 +2609,7 @@ fun PostCard(
                                     ) {
                                         SubPostItem(
                                             subPostList = item.subPost,
+                                            parts = item.parts,
                                             subPostContent = item.subPostContent,
                                             maxLines = if (singleInlineReply) Int.MAX_VALUE else 2,
                                             onTextOverflow = { truncatedPreviews[item.subPost.get { id }] = it },
@@ -2633,6 +2637,7 @@ fun PostCard(
 @Composable
 private fun SubPostItem(
     subPostList: ImmutableHolder<SubPostList>,
+    parts: List<PbContentRender>,
     subPostContent: AnnotatedString,
     maxLines: Int,
     onTextOverflow: (Boolean) -> Unit,
@@ -2719,46 +2724,21 @@ private fun SubPostItem(
                         ),
                     )
                 )
-                val picRenders = remember(subPostList) {
-                    subPostList.get { content.renders }.filterIsInstance<PicContentRender>()
-                }
-                // 楼中楼图片此前只是缩略图，点上去会落到整行的「展开楼中楼」；
-                // 这里补一份 PhotoViewData，让缩略图自己消费点击、打开大图查看器
-                val subPostPhotoViewData = remember(picRenders, subPostList) {
-                    val postId = subPostList.get { id }
-                    PhotoViewData(
-                        picItems = picRenders.mapIndexed { index, pic ->
-                            PicItem(
-                                picId = pic.picId,
-                                picIndex = index,
-                                url = pic.picUrl,
-                                originUrl = pic.originUrl,
-                                showOriginBtn = pic.showOriginBtn,
-                                originSize = pic.originSize,
-                                postId = postId,
-                                width = pic.width,
-                                height = pic.height,
-                            )
-                        },
-                        index = 0
-                    )
+                val picRenders = remember(parts, subPostList) {
+                    parts.withReplyPhotos(subPostList.get { id })
+                        .filterIsInstance<PicContentRender>()
                 }
                 if (picRenders.isNotEmpty()) {
                     Row(
-                        modifier = Modifier.padding(top = FlowSpacing.small)
-                            .clip(if (LocalFlowDesign.current == FlowDesign.Glass)
-                                com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes.control
-                            else com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes.control),
+                        modifier = Modifier.padding(top = FlowSpacing.small),
                         horizontalArrangement = Arrangement.spacedBy(FlowSpacing.mediaGap)
                     ) {
                         picRenders.take(3).forEachIndexed { index, pic ->
-                            NetworkImage(
-                                imageUri = pic.picUrl,
-                                contentDescription = stringResource(id = R.string.desc_image),
-                                photoViewData = subPostPhotoViewData.copy(index = index),
-                                modifier = Modifier
-                                    .size(52.dp),
-                                contentScale = ContentScale.Crop
+                            ReplyPhotoThumbnail(
+                                photo = pic,
+                                compact = true,
+                                multiple = picRenders.size > 1,
+                                remaining = if (index == 2) picRenders.size - 3 else 0,
                             )
                         }
                     }

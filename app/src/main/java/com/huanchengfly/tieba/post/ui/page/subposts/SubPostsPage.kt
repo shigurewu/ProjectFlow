@@ -13,7 +13,9 @@ import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.huanchengfly.tieba.post.ui.widgets.compose.glassSamplingStrength
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import android.util.Log
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
@@ -34,16 +36,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
-import com.huanchengfly.tieba.post.ui.theme.flow.FlowShapes
 import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowListLayout
 import androidx.compose.animation.core.CubicBezierEasing
 import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
@@ -67,9 +65,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -82,12 +81,10 @@ import com.huanchengfly.tieba.post.api.models.protos.SubPostList
 import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.bawuType
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
-import com.huanchengfly.tieba.post.arch.collectPartialAsState
-import com.huanchengfly.tieba.post.arch.onEvent
+import com.huanchengfly.tieba.post.arch.GlobalEvent
+import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
-import com.huanchengfly.tieba.post.models.PhotoViewData
-import com.huanchengfly.tieba.post.models.PicItem
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.theme.compose.threadBottomBar
 import com.huanchengfly.tieba.post.ui.common.PicContentRender
@@ -109,7 +106,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.LoadMoreLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.LongClickMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
-import com.huanchengfly.tieba.post.ui.widgets.compose.NetworkImage
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.UserHeader
@@ -124,9 +120,29 @@ import com.huanchengfly.tieba.post.utils.appPreferences
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import com.ramcosta.composedestinations.spec.DestinationStyleBottomSheet
-import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+internal class ReplyHeaderDrag(private val threshold: Float) {
+    private var distance = 0f
+    fun reset() { distance = 0f }
+    fun dragBy(delta: Float) { distance += delta }
+    fun finish(): Boolean {
+        val dismiss = distance >= threshold
+        reset()
+        return dismiss
+    }
+}
+
+private fun Modifier.replyHeaderDismiss(onDismiss: () -> Unit) = pointerInput(Unit) {
+    val drag = ReplyHeaderDrag(64.dp.toPx())
+    detectVerticalDragGestures(
+        onDragStart = { drag.reset() },
+        onDragCancel = { drag.reset() },
+        onDragEnd = { if (drag.finish()) onDismiss() },
+        onVerticalDrag = { _, delta -> drag.dragBy(delta) },
+    )
+}
 
 @Destination
 @Composable
@@ -194,134 +210,99 @@ internal fun SubPostsContent(
     val navigator = LocalNavigator.current
     val account = LocalAccount.current
 
-    LaunchedEffect(viewModel, forumId, threadId, postId, subPostId, loadFromSubPost) {
-        if (viewModel.initialized) return@LaunchedEffect
-        viewModel.send(
-            SubPostsUiIntent.Load(
-                forumId,
-                threadId,
-                postId,
-                subPostId.takeIf { loadFromSubPost } ?: 0L
-            )
-        )
+    val state by viewModel.uiState.collectAsState()
+    val forum = state.forum
+    val thread = state.thread
+    val post = state.post
+    val anti = state.anti
+    val subPosts = state.subPosts
+    val resolvedForumId = forum?.get { id }?.takeIf { it > 0 } ?: forumId
+    val resolvedPostId = post?.get { id }?.takeIf { it > 0 } ?: postId
+    var targetId by rememberSaveable(subPostId) { mutableStateOf(subPostId) }
+    var lookupId by rememberSaveable(subPostId) { mutableStateOf(if (loadFromSubPost) subPostId else 0L) }
+
+    fun refresh() {
+        viewModel.send(SubPostsUiIntent.Load(resolvedForumId, threadId, resolvedPostId, lookupId))
     }
 
-    val isRefreshing by viewModel.uiState.collectPartialAsState(
-        prop1 = SubPostsUiState::isRefreshing,
-        initial = false
-    )
-    val isLoading by viewModel.uiState.collectPartialAsState(
-        prop1 = SubPostsUiState::isLoading,
-        initial = false
-    )
-    val anti by viewModel.uiState.collectPartialAsState(
-        prop1 = SubPostsUiState::anti,
-        initial = null
-    )
-    val forum by viewModel.uiState.collectPartialAsState(
-        prop1 = SubPostsUiState::forum,
-        initial = null
-    )
-    val thread by viewModel.uiState.collectPartialAsState(
-        prop1 = SubPostsUiState::thread,
-        initial = null
-    )
-    val post by viewModel.uiState.collectPartialAsState(
-        prop1 = SubPostsUiState::post,
-        initial = null
-    )
-    val postContentRenders by viewModel.uiState.collectPartialAsState(
-        prop1 = SubPostsUiState::postContentRenders,
-        initial = persistentListOf()
-    )
-    val subPosts by viewModel.uiState.collectPartialAsState(
-        prop1 = SubPostsUiState::subPosts,
-        initial = persistentListOf()
-    )
-    val currentPage by viewModel.uiState.collectPartialAsState(
-        prop1 = SubPostsUiState::currentPage,
-        initial = 1
-    )
-    val totalCount by viewModel.uiState.collectPartialAsState(
-        prop1 = SubPostsUiState::totalCount,
-        initial = 0
-    )
-    val hasMore by viewModel.uiState.collectPartialAsState(
-        prop1 = SubPostsUiState::hasMore,
-        initial = true
-    )
+    fun loadNext(retry: Boolean = false) {
+        viewModel.uiState.value.nextPage(threadId, forumId, postId, retry)?.let(viewModel::send)
+    }
+
+    LaunchedEffect(viewModel) {
+        if (!viewModel.initialized) {
+            viewModel.initialized = true
+            refresh()
+        }
+    }
+    LaunchedEffect(state.parentDeleted) {
+        if (state.parentDeleted) onNavigateUp()
+    }
+    onGlobalEvent<GlobalEvent.ReplySuccess>(
+        filter = { it.threadId == threadId && it.postId == resolvedPostId && resolvedPostId != 0L }
+    ) { event ->
+        lookupId = event.newSubPostId ?: 0L
+        targetId = lookupId
+        refresh()
+    }
 
     val lazyListState = rememberLazyListState()
+    var headerHeight by remember { mutableStateOf(0) }
     var highlightSubPostId by remember { mutableStateOf(0L) }
-    var hasCentered by remember { mutableStateOf(false) }
+    var locatedId by rememberSaveable { mutableStateOf(0L) }
 
-    // ── 高亮：与滚动解耦，只要数据里出现目标回复就亮，2.5s 后自动清除 ──
-    LaunchedEffect(subPosts, subPostId) {
-        if (subPostId == 0L) return@LaunchedEffect
-        if (subPosts.none { it.id == subPostId }) return@LaunchedEffect
-        Log.e(
-            "SubPostsLocate",
-            "[定位排查 1] 接收到的 targetReplyId=$subPostId，数据条数=${subPosts.size}，列表已就绪，开始高亮"
-        )
-        highlightSubPostId = subPostId
-        delay(4400)
-        highlightSubPostId = 0L
+    // Wait for the pinned header's real height. Recomposition or an extra page must
+    // not restart the highlight or move the reader back to an already visited reply.
+    LaunchedEffect(targetId, state, headerHeight) {
+        if (targetId == 0L || locatedId == targetId || state.isRefreshing || state.loadFailed) return@LaunchedEffect
+        val index = subPosts.indexOfFirst { it.id == targetId }
+        if (index >= 0 && headerHeight == 0) {
+            // A tall parent can keep the pinned header outside the composition.
+            lazyListState.requestScrollToItem(index + 2)
+        } else if (index >= 0) {
+            lazyListState.requestScrollToItem(index + 2, scrollOffset = -headerHeight)
+            locatedId = targetId
+            highlightSubPostId = targetId
+        } else if (state.currentPage < state.firstPage + 2 && post != null) {
+            loadNext()
+        }
+    }
+    LaunchedEffect(highlightSubPostId) {
+        if (highlightSubPostId != 0L) {
+            delay(4400)
+            highlightSubPostId = 0L
+        }
     }
 
-    val firstSearchPage = remember(subPostId) { currentPage }
-    var lastRequestedPage by remember(subPostId) { mutableStateOf(0) }
-    LaunchedEffect(subPosts, subPostId, currentPage, isRefreshing, isLoading, hasMore) {
-        if (hasCentered || subPostId == 0L) return@LaunchedEffect
-        val index = subPosts.indexOfFirst { it.id == subPostId }
-        if (index >= 0) {
-            val headerHeight = lazyListState.layoutInfo.visibleItemsInfo
-                .firstOrNull { it.key == "SubPostsHeader" }?.size ?: 0
-            lazyListState.requestScrollToItem(index + 2, scrollOffset = -headerHeight)
-            hasCentered = true
-        } else if (subPosts.isNotEmpty() && !isRefreshing && !isLoading && hasMore &&
-            currentPage < firstSearchPage + 2 && lastRequestedPage < currentPage + 1) {
-            lastRequestedPage = currentPage + 1
-            viewModel.send(SubPostsUiIntent.LoadMore(
-                forumId = forumId, threadId = threadId, postId = postId,
-                subPostId = subPostId, page = currentPage + 1,
-            ))
-        }
+    fun canDelete(authorId: Long, fallbackId: Long?): Boolean {
+        val uid = account?.uid?.toLongOrNull()?.takeIf { it > 0 } ?: return false
+        return uid == (authorId.takeIf { it > 0 } ?: fallbackId) || uid == thread?.get { author?.id }
     }
 
     val confirmDeleteDialogState = rememberDialogState()
     var deleteSubPost by remember { mutableStateOf<ImmutableHolder<SubPostList>?>(null) }
     ConfirmDialog(
         dialogState = confirmDeleteDialogState,
-        onConfirm = {
-            if (deleteSubPost == null) {
-                val isSelfPost =
-                    if (post?.get { author_id } == 0L) post?.get { author?.id } == account?.uid?.toLongOrNull() else post?.get { author_id } == account?.uid?.toLongOrNull()
-                viewModel.send(
-                    SubPostsUiIntent.DeletePost(
-                        forumId = forum?.get { id } ?: forumId,
-                        forumName = forum?.get { name }.orEmpty(),
-                        threadId = threadId,
-                        postId = post?.get { id } ?: postId,
-                        deleteMyPost = isSelfPost,
-                        tbs = anti?.get { tbs } ?: account?.tbs,
-                    )
-                )
+        onConfirm = confirm@{
+            val uid = account?.uid?.toLongOrNull()?.takeIf { it > 0L } ?: return@confirm
+            val child = deleteSubPost?.get()
+            val ownerId = if (child == null) {
+                post?.get { author_id.takeIf { it > 0L } ?: author?.id }
             } else {
-                val isSelfSubPost =
-                    if (deleteSubPost!!.get { author_id } == 0L) deleteSubPost!!.get { author?.id } == account?.uid?.toLongOrNull() else
-                        deleteSubPost!!.get { author_id } == account?.uid?.toLongOrNull()
-                viewModel.send(
-                    SubPostsUiIntent.DeletePost(
-                        forumId = forum?.get { id } ?: forumId,
-                        forumName = forum?.get { name }.orEmpty(),
-                        threadId = threadId,
-                        postId = post?.get { id } ?: postId,
-                        subPostId = deleteSubPost!!.get { id },
-                        deleteMyPost = isSelfSubPost,
-                        tbs = anti?.get { tbs } ?: account?.tbs,
-                    )
-                )
+                child.author_id.takeIf { it > 0L } ?: child.author?.id
             }
+            if (uid != ownerId && uid != thread?.get { author?.id }) return@confirm
+            viewModel.send(
+                SubPostsUiIntent.DeletePost(
+                    forumId = resolvedForumId,
+                    forumName = forum?.get { name }.orEmpty(),
+                    threadId = threadId,
+                    postId = resolvedPostId,
+                    subPostId = child?.id,
+                    deleteMyPost = uid == ownerId,
+                    tbs = anti?.get { tbs }?.takeIf { it.isNotBlank() } ?: account.tbs,
+                )
+            )
         }
     ) {
         Text(
@@ -329,7 +310,7 @@ internal fun SubPostsContent(
                 id = R.string.message_confirm_delete,
                 if (deleteSubPost == null && post != null) stringResource(
                     id = R.string.tip_post_floor,
-                    post!!.get { floor })
+                    post.get { floor })
                 else stringResource(id = R.string.this_reply)
             )
         )
@@ -341,253 +322,253 @@ internal fun SubPostsContent(
         ReplyDialog(args = currentReplyArgs!!, state = replyDialogState)
     }
 
-//    onGlobalEvent<GlobalEvent.ReplySuccess>(
-//        filter = { it.threadId == threadId && it.postId == postId }
-//    ) { event ->
-//        viewModel.send(
-//            SubPostsUiIntent.Load(
-//                forumId,
-//                threadId,
-//                postId,
-//                subPostId.takeIf { loadFromSubPost } ?: 0L
-//            )
-//        )
-//    }
-
     fun showReplyDialog(args: ReplyArgs) {
         currentReplyArgs = args
         replyDialogState.show()
     }
 
-    StateScreen(
+    val glassDesign = LocalFlowDesign.current == FlowDesign.Glass
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val replyBackground = colors.surface
+    val hasReplyBar = post != null && account != null && !LocalContext.current.appPreferences.hideReply
+    val replyBackdrop = if (hasReplyBar && glassSamplingStrength() > 0f) rememberLayerBackdrop { drawRect(replyBackground); drawContent() } else null
+    MyScaffold(
         modifier = Modifier.fillMaxSize(),
-        isEmpty = subPosts.isEmpty(),
-        isError = false,
-        isLoading = isRefreshing,
-        loadingScreen = { Text("正在加载回复…", color = ExtendedTheme.colors.textSecondary) }
-    ) {
-        val glassDesign = LocalFlowDesign.current == FlowDesign.Glass
-        val colors = androidx.compose.material3.MaterialTheme.colorScheme
-        val replyBackground = colors.surface
-        val hasReplyBar = account != null && !LocalContext.current.appPreferences.hideReply
-        val replyBackdrop = if (hasReplyBar && glassSamplingStrength() > 0f) rememberLayerBackdrop { drawRect(replyBackground); drawContent() } else null
-        MyScaffold(
-            modifier = Modifier.fillMaxSize(),
-            topBar = {
-                TitleCentredToolbar(
-                    title = {
-                        Text(text = post?.let {
-                            stringResource(
-                                id = R.string.title_sub_posts,
-                                it.get { floor })
-                        } ?: stringResource(id = R.string.title_sub_posts_default),
-                            fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    },
-                    navigationIcon = {
-                        if (!isSheet) BackNavigationIcon(onBackPressed = onNavigateUp)
-                        else IconButton(onClick = onNavigateUp) {
+        topBar = {
+            TitleCentredToolbar(
+                modifier = if (isSheet) Modifier.replyHeaderDismiss(onNavigateUp) else Modifier,
+                title = {
+                    Text(text = post?.let {
+                        stringResource(
+                            id = R.string.title_sub_posts,
+                            it.get { floor })
+                    } ?: stringResource(id = R.string.title_sub_posts_default),
+                        fontWeight = FontWeight.SemiBold, maxLines = 1)
+                },
+                navigationIcon = {
+                    if (!isSheet) BackNavigationIcon(onBackPressed = onNavigateUp)
+                    else IconButton(onClick = onNavigateUp) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(id = R.string.btn_close)
+                        )
+                    }
+                },
+                actions = {
+                    if (!isSheet) {
+                        IconButton(onClick = {
+                            navigator.navigate(
+                                ThreadPageDestination(
+                                    forumId = resolvedForumId,
+                                    threadId = threadId,
+                                    postId = resolvedPostId
+                                )
+                            )
+                        }) {
                             Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = stringResource(id = R.string.btn_close)
+                                imageVector = Icons.Rounded.OpenInBrowser,
+                                contentDescription = stringResource(id = R.string.btn_open_origin_thread)
                             )
                         }
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            if (hasReplyBar) {
+                SubPostReplyBar(
+                    backdrop = replyBackdrop,
+                    lifted = LocalContext.current.appPreferences.liftUpBottomBar,
+                    avatar = {
+                        Avatar(data = StringUtil.getAvatarUrl(account.portrait),
+                            size = Sizes.Tiny, contentDescription = account.name)
                     },
-                    actions = {
-                        if (!isSheet) {
-                            IconButton(onClick = {
-                                navigator.navigate(
-                                    ThreadPageDestination(
-                                        forumId = forum?.get { id } ?: forumId,
-                                        threadId = threadId,
-                                        postId = post?.get { id } ?: postId
-                                    )
+                    onReply = {
+                        val fid = resolvedForumId
+                        if (fid != 0L) {
+                            showReplyDialog(
+                                ReplyArgs(
+                                    forumId = fid,
+                                    forumName = forum?.get { name }.orEmpty(),
+                                    threadId = threadId,
+                                    postId = resolvedPostId,
                                 )
-                            }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.OpenInBrowser,
-                                    contentDescription = stringResource(id = R.string.btn_open_origin_thread)
-                                )
-                            }
+                            )
                         }
                     }
                 )
-            },
-            bottomBar = {
-                if (hasReplyBar && account != null) {
-                    SubPostReplyBar(
-                        backdrop = replyBackdrop,
-                        lifted = LocalContext.current.appPreferences.liftUpBottomBar,
-                        avatar = {
-                            Avatar(data = StringUtil.getAvatarUrl(account.portrait),
-                                size = Sizes.Tiny, contentDescription = account.name)
+            }
+        }
+    ) { paddingValues ->
+        if (post == null) {
+            StateScreen(
+                modifier = Modifier.fillMaxSize().padding(paddingValues),
+                isEmpty = true,
+                isError = state.loadFailed,
+                isLoading = !state.loadFailed,
+                onReload = { refresh() },
+                loadingScreen = { Text(stringResource(R.string.text_loading), color = ExtendedTheme.colors.textSecondary) }
+            ) {}
+            return@MyScaffold
+        }
+        val bottomSpace = when {
+            !hasReplyBar -> WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            glassDesign -> paddingValues.calculateBottomPadding()
+            else -> 0.dp // Pixel already consumes the bar in the viewport.
+        }
+        LoadMoreLayout(
+            modifier = if (glassDesign) {
+                Modifier.padding(top = paddingValues.calculateTopPadding())
+                    .then(if (replyBackdrop != null) Modifier.layerBackdrop(replyBackdrop) else Modifier)
+            } else Modifier.padding(paddingValues),
+            indicatorBottomInset = bottomSpace + 8.dp,
+            isLoading = state.isLoading,
+            enableLoadMore = !state.isRefreshing && !state.moreFailed && !state.loadFailed,
+            onLoadMore = { loadNext() },
+            loadEnd = !state.hasMore,
+            lazyListState = lazyListState,
+            isEmpty = subPosts.isEmpty() && !state.hasMore,
+        ) {
+            MyLazyColumn(
+                state = lazyListState,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = bottomSpace),
+            ) {
+                item(key = "Post$resolvedPostId") {
+                    PostCard(
+                        postHolder = post,
+                        contentRenders = state.postContentRenders,
+                        canDelete = { canDelete(it.author_id, it.author?.id) },
+                        showSubPosts = false,
+                        onUserClick = {
+                            navigator.navigate(UserProfilePageDestination(it.id))
                         },
-                        onReply = {
-                            val fid = forum?.get { id } ?: forumId
+                        onAgree = {
+                            val hasAgreed = post.get { agree?.hasAgree == 1 }
+                            viewModel.send(
+                                SubPostsUiIntent.Agree(
+                                    resolvedForumId,
+                                    threadId,
+                                    resolvedPostId,
+                                    agree = !hasAgreed
+                                )
+                            )
+                        },
+                        onReplyClick = {
+                            val fid = resolvedForumId
                             if (fid != 0L) {
                                 showReplyDialog(
                                     ReplyArgs(
                                         forumId = fid,
-                                        forumName = forum?.get { name }.toString(),
+                                        forumName = forum?.get { name } ?: "",
                                         threadId = threadId,
-                                        postId = post?.get { id } ?: postId,
+                                        postId = resolvedPostId,
+                                        replyUserId = it.author?.id ?: it.author_id,
+                                        replyUserName = it.author?.nameShow.takeIf { name -> !name.isNullOrEmpty() }
+                                            ?: it.author?.name,
+                                        replyUserPortrait = it.author?.portrait,
                                     )
                                 )
                             }
+                        },
+                        onMenuCopyClick = {
+                            navigator.navigate(
+                                CopyTextDialogPageDestination(it)
+                            )
+                        },
+                    ) {
+                        deleteSubPost = null
+                        confirmDeleteDialogState.show()
+                    }
+                }
+                stickyHeader(key = "SubPostsHeader") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(ExtendedTheme.colors.background)
+                            .onSizeChanged { headerHeight = it.height }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(
+                                id = R.string.title_sub_posts_header,
+                                state.totalCount
+                            ),
+                            style = MaterialTheme.typography.subtitle1
+                        )
+                        if (state.loadFailed) androidx.compose.material3.TextButton(onClick = { refresh() }) {
+                            Text(stringResource(R.string.btn_reload))
                         }
+                    }
+                }
+                itemsIndexed(
+                    items = subPosts,
+                    key = { _, subPost -> subPost.id }
+                ) { _, item ->
+                    SubPostItem(
+                        item = item,
+                        highlighted = item.id == highlightSubPostId,
+                        canDelete = { canDelete(it.author_id, it.author?.id) },
+                        threadAuthorId = thread?.get { author?.id },
+                        onUserClick = {
+                            navigator.navigate(UserProfilePageDestination(it.id))
+                        },
+                        onAgree = {
+                            val hasAgreed = it.agree?.hasAgree == 1
+                            viewModel.send(
+                                SubPostsUiIntent.Agree(
+                                    resolvedForumId,
+                                    threadId,
+                                    resolvedPostId,
+                                    subPostId = it.id,
+                                    agree = !hasAgreed
+                                )
+                            )
+                        },
+                        onReplyClick = {
+                            val fid = resolvedForumId
+                            if (fid != 0L) {
+                                showReplyDialog(
+                                    ReplyArgs(
+                                        forumId = fid,
+                                        forumName = forum?.get { name } ?: "",
+                                        threadId = threadId,
+                                        postId = resolvedPostId,
+                                        subPostId = it.id,
+                                        replyUserId = it.author?.id ?: it.author_id,
+                                        replyUserName = it.author?.nameShow.takeIf { name -> !name.isNullOrEmpty() }
+                                            ?: it.author?.name,
+                                        replyUserPortrait = it.author?.portrait,
+                                    )
+                                )
+                            }
+                        },
+                        onMenuCopyClick = {
+                            navigator.navigate(
+                                CopyTextDialogPageDestination(it)
+                            )
+                        },
+                        onMenuDeleteClick = {
+                            deleteSubPost = it.wrapImmutable()
+                            confirmDeleteDialogState.show()
+                        },
                     )
                 }
-            }
-        ) { paddingValues ->
-            val bottomSpace = when {
-                !hasReplyBar -> WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                glassDesign -> paddingValues.calculateBottomPadding()
-                else -> 0.dp // Pixel already consumes the bar in the viewport.
-            }
-            LoadMoreLayout(
-                modifier = if (glassDesign) {
-                    Modifier.padding(top = paddingValues.calculateTopPadding()).then(if (replyBackdrop != null) Modifier.layerBackdrop(replyBackdrop) else Modifier)
-                } else Modifier.padding(paddingValues),
-                indicatorBottomInset = bottomSpace + 8.dp,
-                isLoading = isLoading,
-                onLoadMore = {
-                    viewModel.send(
-                        SubPostsUiIntent.LoadMore(
-                            forumId,
-                            threadId,
-                            postId,
-//                            subPostId,
-                            page = currentPage + 1,
+                if (subPosts.isEmpty() && !state.hasMore && !state.loadFailed) {
+                    item(key = "EmptySubPosts") {
+                        Text(
+                            text = stringResource(R.string.tip_empty),
+                            modifier = Modifier.fillMaxWidth().padding(24.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            color = ExtendedTheme.colors.textSecondary,
                         )
-                    )
-                },
-                loadEnd = !hasMore,
-                lazyListState = lazyListState,
-                isEmpty = post == null && subPosts.isEmpty(),
-            ) {
-                MyLazyColumn(
-                    state = lazyListState,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = bottomSpace),
-                ) {
-                    item(key = "Post$postId") {
-                        post?.let {
-                            Column {
-                                PostCard(
-                                    postHolder = it,
-                                    contentRenders = postContentRenders,
-                                    canDelete = { it.author_id == account?.uid?.toLongOrNull() || it.author?.id == account?.uid?.toLongOrNull() || thread?.get { author?.id } ==  account?.uid?.toLongOrNull() },
-                                        showSubPosts = false,
-                                    onUserClick = {
-                                        navigator.navigate(UserProfilePageDestination(it.id))
-                                    },
-                                    onAgree = {
-                                        val hasAgreed = it.get { agree?.hasAgree != 0 }
-                                        viewModel.send(
-                                            SubPostsUiIntent.Agree(
-                                                forumId,
-                                                threadId,
-                                                post?.get { id } ?: postId,
-                                                agree = !hasAgreed
-                                            )
-                                        )
-                                    },
-                                    onReplyClick = {
-                                        val fid = forum?.get { id } ?: forumId
-                                        if (fid != 0L) {
-                                            showReplyDialog(
-                                                ReplyArgs(
-                                                    forumId = fid,
-                                                    forumName = forum?.get { name } ?: "",
-                                                    threadId = threadId,
-                                                    postId =  post?.get { id } ?: postId,
-                                                    replyUserId = it.author?.id ?: it.author_id,
-                                                    replyUserName = it.author?.nameShow.takeIf { name -> !name.isNullOrEmpty() }
-                                                        ?: it.author?.name,
-                                                    replyUserPortrait = it.author?.portrait,
-                                                )
-                                            )
-                                        }
-                                    },
-                                    onMenuCopyClick = {
-                                        navigator.navigate(
-                                            CopyTextDialogPageDestination(it)
-                                        )
-                                    },
-                                ) {
-                                    deleteSubPost = null
-                                    confirmDeleteDialogState.show()
-                                }
-                            }
-                        }
                     }
-                    stickyHeader(key = "SubPostsHeader") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(ExtendedTheme.colors.background)
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    id = R.string.title_sub_posts_header,
-                                    totalCount
-                                ),
-                                style = MaterialTheme.typography.subtitle1
-                            )
-                        }
-                    }
-                    itemsIndexed(
-                        items = subPosts,
-                        key = { _, subPost -> subPost.id }
-                    ) { _, item ->
-                        SubPostItem(
-                            item = item,
-                            highlighted = item.id == highlightSubPostId,
-                            canDelete = { it.author_id == account?.uid?.toLongOrNull() || it.author?.id == account?.uid?.toLongOrNull() || thread?.get { author?.id } ==  account?.uid?.toLongOrNull() },
-                            threadAuthorId = thread?.get { author?.id },
-                            onUserClick = {
-                                navigator.navigate(UserProfilePageDestination(it.id))
-                            },
-                            onAgree = {
-                                val hasAgreed = it.agree?.hasAgree != 0
-                                viewModel.send(
-                                    SubPostsUiIntent.Agree(
-                                        forumId,
-                                        threadId,
-                                        post?.get { id } ?: postId,
-                                        subPostId = it.id,
-                                        agree = !hasAgreed
-                                    )
-                                )
-                            },
-                            onReplyClick = {
-                                val fid = forum?.get { id } ?: forumId
-                                if (fid != 0L) {
-                                    showReplyDialog(
-                                        ReplyArgs(
-                                            forumId = fid,
-                                            forumName = forum?.get { name } ?: "",
-                                            threadId = threadId,
-                                            postId = post?.get { id } ?: postId,
-                                            subPostId = it.id,
-                                            replyUserId = it.author?.id ?: it.author_id,
-                                            replyUserName = it.author?.nameShow.takeIf { name -> !name.isNullOrEmpty() }
-                                                ?: it.author?.name,
-                                            replyUserPortrait = it.author?.portrait,
-                                        )
-                                    )
-                                }
-                            },
-                            onMenuCopyClick = {
-                                navigator.navigate(
-                                    CopyTextDialogPageDestination(it)
-                                )
-//                                TiebaUtil.copyText(context, it)
-                            },
-                            onMenuDeleteClick = {
-                                deleteSubPost = it.wrapImmutable()
-                                confirmDeleteDialogState.show()
-                            },
-                        )
+                }
+                if (state.moreFailed) {
+                    item(key = "RetrySubPosts") {
+                        androidx.compose.material3.TextButton(
+                            onClick = { loadNext(retry = true) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(stringResource(R.string.tip_load_failed_retry)) }
                     }
                 }
             }
@@ -631,29 +612,8 @@ private fun SubPostItem(
     val agreeNum = remember(subPost) {
         subPost.get { agree?.diffAgreeNum ?: 0L }
     }
-    // 楼中楼图片：内容里的 render 不带 photoViewData 时，手动构造一份，
-    // 否则缩略图没有点击目标，点击会冒泡到「回复」上
-    val subPostPics = remember(contentRenders) {
-        contentRenders.filterIsInstance<PicContentRender>()
-    }
-    val subPostPhotoViewData = remember(subPostPics, subPost) {
-        val postId = subPost.get { id }
-        PhotoViewData(
-            picItems = subPostPics.mapIndexed { index, pic ->
-                PicItem(
-                    picId = pic.picId,
-                    picIndex = index,
-                    url = pic.picUrl,
-                    originUrl = pic.originUrl,
-                    showOriginBtn = pic.showOriginBtn,
-                    originSize = pic.originSize,
-                    postId = postId,
-                    width = pic.width,
-                    height = pic.height,
-                )
-            },
-            index = 0
-        )
+    val replyParts = remember(contentRenders, item.id) {
+        contentRenders.withReplyPhotos(item.id)
     }
     val glass = LocalFlowDesign.current == FlowDesign.Glass
     val menuState = rememberMenuState()
@@ -754,27 +714,9 @@ private fun SubPostItem(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    contentRenders.fastForEach { render ->
+                    replyParts.fastForEach { render ->
                         if (render is PicContentRender) {
-                            // 楼中楼图片按原图比例缩略：高度固定 120dp，宽度按比例并限制在 60~200dp
-                            val ratio = if (render.width > 0 && render.height > 0) {
-                                render.width.toFloat() / render.height
-                            } else 1f
-                            val thumbWidth = (120f * ratio).coerceIn(60f, 200f)
-                            NetworkImage(
-                                imageUri = render.picUrl,
-                                contentDescription = stringResource(id = R.string.desc_image),
-                                modifier = Modifier
-                                    .height(120.dp)
-                                    .width(thumbWidth.dp)
-                                    .clip(if (glass) FlowGlassShapes.control else FlowShapes.control),
-                                photoViewData = render.photoViewData
-                                    ?: subPostPhotoViewData.copy(
-                                        index = subPostPics.indexOfFirst { it === render }
-                                            .coerceAtLeast(0)
-                                    ),
-                                contentScale = ContentScale.Crop
-                            )
+                            ReplyPhotoThumbnail(render, compact = false)
                         } else if (render is TextContentRender) {
                             render.copy(fontSize = if (glass) 15.sp else FlowPostType.body,
                                 lineHeight = if (glass) 21.sp else FlowPostType.bodyLine,
