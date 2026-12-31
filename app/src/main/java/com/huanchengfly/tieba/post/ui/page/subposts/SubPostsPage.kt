@@ -4,7 +4,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.MenuLabel
 
 import androidx.compose.ui.unit.sp
 import com.huanchengfly.tieba.post.ui.common.TextContentRender
-import com.huanchengfly.tieba.post.ui.page.thread.ReplyFrame
+import com.huanchengfly.tieba.post.ui.page.thread.ReplyRow
 import com.huanchengfly.tieba.post.ui.theme.flow.FlowSpacing
 import com.huanchengfly.tieba.post.ui.theme.flow.FlowPostType
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
@@ -15,45 +15,28 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.glassSamplingStrength
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowListLayout
 import androidx.compose.animation.core.CubicBezierEasing
 import com.huanchengfly.tieba.post.ui.widgets.compose.PlatformMenuItem
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,13 +45,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -86,7 +67,6 @@ import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import com.huanchengfly.tieba.post.ui.common.theme.compose.threadBottomBar
 import com.huanchengfly.tieba.post.ui.common.PicContentRender
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
@@ -108,7 +88,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
-import com.huanchengfly.tieba.post.ui.widgets.compose.UserHeader
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
@@ -195,7 +174,7 @@ fun SubPostsSheetPage(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterialApi::class)
+@OptIn(ExperimentalMaterialApi::class)
 @Composable
 internal fun SubPostsContent(
     viewModel: SubPostsViewModel,
@@ -247,20 +226,19 @@ internal fun SubPostsContent(
     }
 
     val lazyListState = rememberLazyListState()
-    var headerHeight by remember { mutableStateOf(0) }
+    var parentExpanded by rememberSaveable(threadId, postId) { mutableStateOf(false) }
+    val canToggleParent = isSheet && subPosts.isNotEmpty()
+    val showParent = !canToggleParent || parentExpanded
     var highlightSubPostId by remember { mutableStateOf(0L) }
     var locatedId by rememberSaveable { mutableStateOf(0L) }
 
-    // Wait for the pinned header's real height. Recomposition or an extra page must
-    // not restart the highlight or move the reader back to an already visited reply.
-    LaunchedEffect(targetId, state, headerHeight) {
+    // The count now lives outside the list. Position the selected reply directly
+    // below the toolbar, without waiting for another layout or replaying on paging.
+    LaunchedEffect(targetId, state, showParent) {
         if (targetId == 0L || locatedId == targetId || state.isRefreshing || state.loadFailed) return@LaunchedEffect
         val index = subPosts.indexOfFirst { it.id == targetId }
-        if (index >= 0 && headerHeight == 0) {
-            // A tall parent can keep the pinned header outside the composition.
-            lazyListState.requestScrollToItem(index + 2)
-        } else if (index >= 0) {
-            lazyListState.requestScrollToItem(index + 2, scrollOffset = -headerHeight)
+        if (index >= 0) {
+            lazyListState.requestScrollToItem(replyListIndex(index, showParent))
             locatedId = targetId
             highlightSubPostId = targetId
         } else if (state.currentPage < state.firstPage + 2 && post != null) {
@@ -329,50 +307,48 @@ internal fun SubPostsContent(
 
     val glassDesign = LocalFlowDesign.current == FlowDesign.Glass
     val colors = androidx.compose.material3.MaterialTheme.colorScheme
-    val replyBackground = colors.surface
+    val palette = ExtendedTheme.colors
+    val replyBackground = when {
+        glassDesign && palette.isNightMode -> lerp(palette.background, palette.card, .82f)
+        glassDesign -> palette.background
+        palette.isNightMode -> colors.surfaceContainerLow
+        else -> colors.surface
+    }
+    val title = if (post == null) stringResource(R.string.title_sub_posts_default)
+        else stringResource(R.string.title_sub_posts, post.get { floor }, state.totalCount)
     val hasReplyBar = post != null && account != null && !LocalContext.current.appPreferences.hideReply
     val replyBackdrop = if (hasReplyBar && glassSamplingStrength() > 0f) rememberLayerBackdrop { drawRect(replyBackground); drawContent() } else null
     MyScaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = if (isSheet) Modifier.replySheetSize().fillMaxWidth() else Modifier.fillMaxSize(),
+        backgroundColor = replyBackground,
+        contentColor = palette.text,
         topBar = {
-            TitleCentredToolbar(
-                modifier = if (isSheet) Modifier.replyHeaderDismiss(onNavigateUp) else Modifier,
-                title = {
-                    Text(text = post?.let {
-                        stringResource(
-                            id = R.string.title_sub_posts,
-                            it.get { floor })
-                    } ?: stringResource(id = R.string.title_sub_posts_default),
-                        fontWeight = FontWeight.SemiBold, maxLines = 1)
-                },
-                navigationIcon = {
-                    if (!isSheet) BackNavigationIcon(onBackPressed = onNavigateUp)
-                    else IconButton(onClick = onNavigateUp) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(id = R.string.btn_close)
-                        )
-                    }
-                },
-                actions = {
-                    if (!isSheet) {
+            if (isSheet) {
+                ReplySheetHeader(
+                    title = title,
+                    showingParent = showParent,
+                    onToggleParent = if (!canToggleParent) null else ({
+                        parentExpanded = !parentExpanded
+                        lazyListState.requestScrollToItem(0)
+                    }),
+                    onClose = onNavigateUp,
+                    modifier = Modifier.replyHeaderDismiss(onNavigateUp),
+                )
+            } else {
+                TitleCentredToolbar(
+                    title = { Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+                    navigationIcon = { BackNavigationIcon(onBackPressed = onNavigateUp) },
+                    actions = {
                         IconButton(onClick = {
-                            navigator.navigate(
-                                ThreadPageDestination(
-                                    forumId = resolvedForumId,
-                                    threadId = threadId,
-                                    postId = resolvedPostId
-                                )
-                            )
+                            navigator.navigate(ThreadPageDestination(
+                                forumId = resolvedForumId, threadId = threadId, postId = resolvedPostId
+                            ))
                         }) {
-                            Icon(
-                                imageVector = Icons.Rounded.OpenInBrowser,
-                                contentDescription = stringResource(id = R.string.btn_open_origin_thread)
-                            )
+                            Icon(Icons.Rounded.OpenInBrowser, stringResource(R.string.btn_open_origin_thread))
                         }
-                    }
-                }
-            )
+                    },
+                )
+            }
         },
         bottomBar = {
             if (hasReplyBar) {
@@ -433,7 +409,7 @@ internal fun SubPostsContent(
                 state = lazyListState,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = bottomSpace),
             ) {
-                item(key = "Post$resolvedPostId") {
+                if (showParent) item(key = "Post$resolvedPostId") {
                     PostCard(
                         postHolder = post,
                         contentRenders = state.postContentRenders,
@@ -480,24 +456,11 @@ internal fun SubPostsContent(
                         confirmDeleteDialogState.show()
                     }
                 }
-                stickyHeader(key = "SubPostsHeader") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(ExtendedTheme.colors.background)
-                            .onSizeChanged { headerHeight = it.height }
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                if (state.loadFailed) item(key = "RetryRefresh") {
+                    androidx.compose.material3.TextButton(
+                        onClick = { refresh() }, modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = stringResource(
-                                id = R.string.title_sub_posts_header,
-                                state.totalCount
-                            ),
-                            style = MaterialTheme.typography.subtitle1
-                        )
-                        if (state.loadFailed) androidx.compose.material3.TextButton(onClick = { refresh() }) {
-                            Text(stringResource(R.string.btn_reload))
-                        }
+                        Text(stringResource(R.string.btn_reload))
                     }
                 }
                 itemsIndexed(
@@ -617,7 +580,7 @@ private fun SubPostItem(
     }
     val glass = LocalFlowDesign.current == FlowDesign.Glass
     val menuState = rememberMenuState()
-    Box(Modifier.fillMaxWidth().padding(vertical = if (glass) 0.dp else FlowSpacing.replyOuterPadding)) {
+    Box(Modifier.fillMaxWidth()) {
         BlockableContent(
             blocked = blocked,
             blockedTip = { BlockTip(text = { Text(text = stringResource(id = R.string.tip_blocked_sub_post)) }) },
@@ -699,16 +662,10 @@ private fun SubPostItem(
             val reaction: @Composable () -> Unit = {
                 PostAgreeBtn(hasAgreed, agreeNum, { onAgree(subPost.get()) })
             }
-            ReplyFrame(
-                readingSurface = false, nestedReply = true, immersive = author == null,
+            ReplyRow(
+                nestedReply = true, immersive = author == null,
                 portrait = avatar, name = username, metadata = metadata, onProfile = profile,
                 reaction = reaction,
-                header = {
-                    if (author != null) UserHeader(
-                        avatar = avatar, name = username, desc = { Text(metadata) },
-                        avatarSpacing = FlowSpacing.postPadding, onClick = profile
-                    ) { reaction() }
-                }
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -719,7 +676,7 @@ private fun SubPostItem(
                             ReplyPhotoThumbnail(render, compact = false)
                         } else if (render is TextContentRender) {
                             render.copy(fontSize = if (glass) 15.sp else FlowPostType.body,
-                                lineHeight = if (glass) 21.sp else FlowPostType.bodyLine,
+                                lineHeight = if (glass) 22.sp else FlowPostType.bodyLine,
                                 color = ExtendedTheme.colors.text).Render()
                         } else {
                             render.Render()
@@ -748,10 +705,7 @@ private fun HighlightOverlay(modifier: Modifier = Modifier) {
         delay(2600)
         highlight.animateTo(0f, tween(1000, easing = curve))
     }
-    val bounds = if (glass) Modifier else Modifier
-        .padding(horizontal = FlowSpacing.replyGutter, vertical = FlowSpacing.replyOuterPadding)
-        .clip(LocalFlowListLayout.current.cardShape)
-    Box(modifier.zIndex(1f).then(bounds)
+    Box(modifier.zIndex(1f)
         .graphicsLayer { alpha = highlight.value }
-        .background(colors.primary.copy(alpha = if (glass) .10f else .14f)))
+        .background(colors.primary.copy(alpha = if (glass && ExtendedTheme.colors.isNightMode) .22f else .14f)))
 }
