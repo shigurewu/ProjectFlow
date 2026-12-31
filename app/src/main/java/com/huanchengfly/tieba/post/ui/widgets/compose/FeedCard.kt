@@ -411,7 +411,8 @@ private fun GlassStreamPost(
         Modifier.padding(horizontal = FlowSpacing.medium).clip(FlowGlassShapes.item).background(colors.surfaceContainer)
     else Modifier.background(colors.surface)
     Column(modifier.fillMaxWidth().clipToBounds().then(card).then(input)
-        .padding(horizontal = FlowSpacing.gutter).padding(top = FlowSpacing.medium)) {
+        .padding(horizontal = FlowSpacing.gutter)
+        .padding(top = FlowSpacing.medium, bottom = FlowSpacing.small)) {
         header()
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val indent = if (maxWidth >= 300.dp) FlowSpacing.postAvatar + FlowSpacing.medium else 0.dp
@@ -419,7 +420,6 @@ private fun GlassStreamPost(
                 verticalArrangement = Arrangement.spacedBy(FlowSpacing.small)) {
                 content()
                 if (actions != null) actions()
-                androidx.compose.material3.HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant)
             }
         }
     }
