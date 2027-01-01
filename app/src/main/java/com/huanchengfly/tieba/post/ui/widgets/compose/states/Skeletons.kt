@@ -22,6 +22,8 @@ import com.github.panpf.sketch.request.Depth
 import com.github.panpf.sketch.request.DisplayRequest
 import com.github.panpf.sketch.stateimage.MemoryCacheStateImage
 import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
+import com.huanchengfly.tieba.post.ui.page.thread.ReplyFrame
+import com.huanchengfly.tieba.post.ui.page.thread.ReplyRow
 import com.huanchengfly.tieba.post.ui.theme.flow.*
 import com.huanchengfly.tieba.post.ui.widgets.compose.ThreadPart
 import com.huanchengfly.tieba.post.ui.widgets.compose.ThreadPhotoPreviews
@@ -182,8 +184,32 @@ internal fun ThreadPageSkeleton(
 }
 
 @Composable
-fun SubPostsSkeleton(modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(top = FlowSpacing.medium)) {
-        repeat(6) { PostSkeletonCard(textLines = if (it % 2 == 0) 2 else 1) }
+internal fun ReplyLoadingRow(original: Boolean = false) {
+    val avatar: @Composable () -> Unit = { Block(Modifier.fillMaxSize()) }
+    val name: @Composable () -> Unit = { Line(.42f, 12.dp) }
+    val reaction: @Composable () -> Unit = {
+        Box(Modifier.size(48.dp, 32.dp), contentAlignment = Alignment.Center) {
+            Block(Modifier.size(30.dp, 10.dp))
+        }
+    }
+    val body: @Composable ColumnScope.() -> Unit = {
+        Line(.90f)
+        if (original) Line(.62f)
+        Spacer(Modifier.height(2.dp))
+        Line(.26f, 9.dp)
+    }
+    Box(Modifier.fillMaxWidth().loadingGroup()) {
+        if (original) {
+            ReplyFrame(
+                readingSurface = false, originalReply = true, immersive = false, header = {},
+                portrait = avatar, name = name, metadata = "", onProfile = {},
+                reaction = reaction, content = body,
+            )
+        } else {
+            ReplyRow(
+                nestedReply = true, immersive = false, portrait = avatar, name = name,
+                metadata = "", onProfile = {}, reaction = reaction, content = body,
+            )
+        }
     }
 }

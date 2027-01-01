@@ -237,9 +237,10 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
                     totalCount = totalCount,
                     forum = forum,
                     thread = thread,
-                    post = post,
+                    post = post.withParentLocation(oldState.post),
                     postContentRenders = postContentRenders,
-                    subPosts = subPosts.distinctBy { it.id }.toImmutableList(),
+                    previewOnly = false,
+                    subPosts = oldState.mergeReplies(subPosts, append = false, hasMore = hasMore),
                 )
 
                 is Failure -> oldState.copy(
@@ -281,7 +282,7 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
                     currentPage = request.page,
                     totalPage = totalPage,
                     totalCount = totalCount,
-                    subPosts = (oldState.subPosts + subPosts).distinctBy { it.id }.toImmutableList(),
+                    subPosts = oldState.mergeReplies(subPosts, append = true, hasMore = hasMore),
                 )
                 is Failure -> oldState.copy(
                     isLoading = false, moreFailed = true, generation = oldState.generation + 1,
@@ -382,6 +383,7 @@ data class SubPostItemData(
     val subPost: ImmutableHolder<SubPostList>,
     val subPostContentRenders: ImmutableList<PbContentRender>,
     val blocked: Boolean = subPost.get { shouldBlock(subPostContentRenders.joinToString("\n")) },
+    val fromPreview: Boolean = false,
 ) {
     constructor(
         subPost: SubPostList,
@@ -402,6 +404,8 @@ private fun SubPostItemData.updateAgreeStatus(hasAgreed: Int): SubPostItemData =
 
 data class SubPostsUiState(
     val generation: Int = 0,
+    val previewOnly: Boolean = false,
+    val openingReplyId: Long = 0L,
     val loadFailed: Boolean = false,
     val moreFailed: Boolean = false,
     val parentDeleted: Boolean = false,
@@ -422,17 +426,52 @@ data class SubPostsUiState(
     val subPosts: ImmutableList<SubPostItemData> = persistentListOf(),
 ) : UiState
 
-// Reuse already-rendered content from the owning thread only. The first real
-// page replaces this snapshot, so it never occupies a page or duplicates rows.
-internal fun ThreadUiState.replyPreview(threadId: Long, postId: Long): SubPostsUiState? {
+internal fun SubPostsUiState.displayReplies(): ImmutableList<SubPostItemData> {
+    if (!previewOnly) return subPosts
+    val selected = subPosts.firstOrNull { it.id == openingReplyId && openingReplyId != 0L }
+    if (loadFailed) return if (selected == null) subPosts
+        else (listOf(selected) + subPosts.filterNot { it.id == openingReplyId }).toImmutableList()
+    return if (selected == null) persistentListOf() else persistentListOf(selected)
+}
+
+// The floor endpoint sometimes omits the location shown on the thread.
+private fun ImmutableHolder<Post>.withParentLocation(previous: ImmutableHolder<Post>?): ImmutableHolder<Post> {
+    val current = get()
+    val author = current.author ?: return this
+    if (author.id <= 0 || author.ip_address.isNotBlank()) return this
+    val old = previous?.get() ?: return this
+    val oldAuthor = old.author ?: return this
+    if (current.id != old.id || author.id != oldAuthor.id || oldAuthor.ip_address.isBlank()) return this
+    return current.copy(author = author.copy(ip_address = oldAuthor.ip_address)).wrapImmutable()
+}
+
+// A thread preview is a selection, not page one. Keep only the tapped row
+// ahead of the server-ordered replies until its own page supplies the real row.
+private fun SubPostsUiState.mergeReplies(
+    page: List<SubPostItemData>,
+    append: Boolean,
+    hasMore: Boolean,
+): ImmutableList<SubPostItemData> {
+    val rows = (if (append) subPosts.filterNot { it.fromPreview } + page else page)
+        .distinctBy { it.id }
+    if (openingReplyId == 0L) return rows.toImmutableList()
+    val selected = rows.firstOrNull { it.id == openingReplyId }
+        ?: subPosts.firstOrNull { hasMore && it.fromPreview && it.id == openingReplyId }
+        ?: return rows.toImmutableList()
+    return (listOf(selected) + rows.filterNot { it.id == openingReplyId }).toImmutableList()
+}
+
+internal fun ThreadUiState.replyPreview(threadId: Long, postId: Long, openingReplyId: Long = 0L): SubPostsUiState? {
     if (postId <= 0L || threadInfo?.get { id } != threadId) return null
     val parent = data.firstOrNull { it.post.get { id } == postId }
         ?: latestPosts.firstOrNull { it.post.get { id } == postId } ?: return null
     if (parent.blocked) return null
-    val replies = parent.subPosts.distinctBy { it.id }.take(4).map {
-        SubPostItemData(it.subPost, it.parts, it.blocked)
+    val replies = parent.subPosts.distinctBy { it.id }.map {
+        SubPostItemData(it.subPost, it.parts, it.blocked, fromPreview = true)
     }.toImmutableList()
     return SubPostsUiState(
+        previewOnly = true,
+        openingReplyId = openingReplyId,
         isRefreshing = true,
         forum = forum,
         thread = threadInfo,

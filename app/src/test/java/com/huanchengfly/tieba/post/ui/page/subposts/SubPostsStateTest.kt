@@ -65,6 +65,55 @@ class SubPostsStateTest {
         assertEquals(base, loaded.reduce(first))
     }
 
+    @Test fun tappedReplyStaysUnderTheParentWhenTheServerOrdersItDifferently() {
+        val preview = checkNotNull(previewThread().replyPreview(9, 8, 101))
+        val opening = Load.Preview(preview).reduce(SubPostsUiState())
+        assertEquals(listOf(101L), opening.displayReplies().map { it.id })
+        assertTrue(opening.displayReplies().single().fromPreview)
+        val full = loaded.copy(
+            subPosts = persistentListOf(reply(105), reply(100), reply(101), reply(101))
+        ).reduce(opening)
+        assertEquals(listOf(101L, 105L, 100L), full.displayReplies().map { it.id })
+        assertFalse(full.displayReplies().first().fromPreview)
+        assertEquals(3, full.totalCount)
+        assertEquals(8L, full.post?.get { id })
+    }
+
+    @Test fun viewAllDoesNotFlashPreviewRowsInTheWrongOrder() {
+        val preview = checkNotNull(previewThread().replyPreview(9, 8))
+        assertTrue(preview.displayReplies().isEmpty())
+        val full = loaded.copy(subPosts = persistentListOf(reply(102), reply(100))).reduce(preview)
+        assertEquals(listOf(102L, 100L), full.displayReplies().map { it.id })
+        val offline = Load.Failure(Exception()).reduce(preview)
+        assertEquals(3, offline.displayReplies().size)
+    }
+
+    @Test fun laterPageReplacesOnlyTheSelectedPreviewAndNeverDuplicatesIt() {
+        val preview = checkNotNull(previewThread().replyPreview(9, 8, 102))
+        val first = loaded.reduce(Load.Preview(preview).reduce(SubPostsUiState()))
+        assertEquals(listOf(102L, 100L, 101L), first.displayReplies().map { it.id })
+        assertTrue(first.displayReplies().first().fromPreview)
+        val after = success.reduce(first)
+        assertEquals(listOf(102L, 100L, 101L), after.displayReplies().map { it.id })
+        assertFalse(after.displayReplies().first().fromPreview)
+        assertNull(after.nextPage(9, 10, 8))
+        val deleted = DeletePost.Success(8, 102).reduce(first)
+        assertEquals(listOf(100L, 101L), success.reduce(deleted).displayReplies().map { it.id })
+        val missing = loaded.copy(hasMore = false).reduce(first)
+        assertEquals(listOf(100L, 101L), missing.displayReplies().map { it.id })
+    }
+
+    @Test fun parentLocationOnlyFallsBackForTheSameFloorAndAuthor() {
+        val original = base.copy(post = Post(id = 8, author = User(id = 4, ip_address = "江苏")).wrapImmutable())
+        fun location(id: Long, uid: Long, value: String = "") = loaded.copy(
+            post = Post(id = id, author = User(id = uid, ip_address = value)).wrapImmutable()
+        ).reduce(original).post?.get { author?.ip_address }
+        assertEquals("江苏", location(8, 4))
+        assertEquals("上海", location(8, 4, "上海"))
+        assertEquals("", location(9, 4))
+        assertEquals("", location(8, 5))
+    }
+
     @Test fun previewNeverBorrowsAnUnrelatedOrBlockedParent() {
         val thread = previewThread()
         assertNull(thread.replyPreview(99, 8))

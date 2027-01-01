@@ -310,7 +310,8 @@ fun PostAgreeBtn(
     hasAgreed: Boolean,
     agreeNum: Long,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showCount: Boolean = true,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     val animatedColor by animateColorAsState(
@@ -348,7 +349,7 @@ fun PostAgreeBtn(
                 iconSize = 16.dp,
                 interactionSource = interactionSource
             )
-            RollingCount(
+            if (showCount) RollingCount(
                 text = agreeNum.getSignedNumString(),
                 color = animatedColor,
                 style = MaterialTheme.typography.caption.copy(textAlign = TextAlign.Center)

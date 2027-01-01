@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,6 +96,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
+import com.huanchengfly.tieba.post.ui.widgets.compose.states.ReplyLoadingRow
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
 import com.huanchengfly.tieba.post.utils.StringUtil
@@ -172,8 +174,8 @@ fun SubPostsSheetPage(
         }
     }
     val source = threadEntry?.let { hiltViewModel<ThreadViewModel>(it) }
-    val preview = remember(viewModel, threadId, postId) {
-        source?.uiState?.value?.replyPreview(threadId, postId)
+    val preview = remember(viewModel, threadId, postId, subPostId) {
+        source?.uiState?.value?.replyPreview(threadId, postId, subPostId)
     }
     ProvideNavigator(navigator) {
         SubPostsContent(
@@ -212,7 +214,16 @@ internal fun SubPostsContent(
     val thread = state.thread
     val post = state.post
     val anti = state.anti
-    val subPosts = state.subPosts
+    val subPosts = remember(state.subPosts, state.previewOnly, state.loadFailed, state.openingReplyId) {
+        state.displayReplies()
+    }
+    val loadingRows = when {
+        state.loadFailed -> 0
+        post == null && isSheet -> 3
+        state.previewOnly -> (state.totalCount - subPosts.size).coerceIn(0, 3)
+        state.isRefreshing && subPosts.isEmpty() -> 1
+        else -> 0
+    }
     val resolvedForumId = forum?.get { id }?.takeIf { it > 0 } ?: forumId
     val resolvedPostId = post?.get { id }?.takeIf { it > 0 } ?: postId
     var targetId by rememberSaveable(subPostId) { mutableStateOf(subPostId) }
@@ -244,28 +255,44 @@ internal fun SubPostsContent(
 
     val lazyListState = rememberLazyListState()
     var parentExpanded by rememberSaveable(threadId, postId) { mutableStateOf(true) }
-    val canToggleParent = isSheet && subPosts.isNotEmpty()
+    val canToggleParent = isSheet && (subPosts.isNotEmpty() || loadingRows > 0)
     val showParent = !canToggleParent || parentExpanded
     var highlightSubPostId by remember { mutableStateOf(0L) }
     var locatedId by rememberSaveable { mutableStateOf(0L) }
 
-    // Leave the original comment in view when the tapped reply already fits.
     LaunchedEffect(targetId, state, showParent) {
-        if (targetId == 0L || locatedId == targetId) return@LaunchedEffect
+        if (targetId == 0L) return@LaunchedEffect
         val index = subPosts.indexOfFirst { it.id == targetId }
-        if (index >= 0) {
-            val slot = replyListIndex(index, showParent, state.loadFailed)
-            val layout = snapshotFlow { lazyListState.layoutInfo }.first { it.totalItemsCount > slot }
-            val row = layout.visibleItemsInfo.firstOrNull { it.key == targetId }
-            if (row == null || row.offset < layout.viewportStartOffset ||
-                row.offset + row.size > layout.viewportEndOffset - layout.afterContentPadding) {
-                lazyListState.requestScrollToItem(slot)
-            }
-            // The thread preview may include a reply from a later server page.
-            if (!state.isRefreshing) locatedId = targetId
-            highlightSubPostId = targetId
-        } else if (!state.isRefreshing && !state.loadFailed && state.currentPage < state.firstPage + 2 && post != null) {
+        // A pinned preview may still need data from a later page even after it is visible.
+        val needsDetails = if (index < 0) locatedId != targetId else subPosts[index].fromPreview
+        if (needsDetails && !state.isRefreshing && state.currentPage < state.firstPage + 2) {
             loadNext()
+        }
+        if (index >= 0 && locatedId != targetId) {
+            highlightSubPostId = targetId
+            if (state.isRefreshing) return@LaunchedEffect
+            val slot = replyListIndex(index, showParent, state.loadFailed)
+            val itemCount = replyListIndex(subPosts.size, showParent, state.loadFailed) +
+                if (state.moreFailed) 1 else 0
+            val layout = snapshotFlow { lazyListState.layoutInfo }.first { info ->
+                val visible = info.visibleItemsInfo
+                info.totalItemsCount == itemCount && visible.isNotEmpty() &&
+                    info.viewportEndOffset - info.afterContentPadding > info.viewportStartOffset &&
+                    (slot !in visible.first().index..visible.last().index ||
+                        visible.any { it.index == slot && it.key == targetId })
+            }
+            locatedId = targetId
+            if (lazyListState.isScrollInProgress) return@LaunchedEffect
+            val row = layout.visibleItemsInfo.firstOrNull { it.key == targetId }
+            if (row == null) {
+                lazyListState.requestScrollToItem(slot)
+            } else {
+                val delta = replyScrollDelta(
+                    row.offset, row.size, layout.viewportStartOffset,
+                    layout.viewportEndOffset - layout.afterContentPadding,
+                )
+                if (delta != 0) lazyListState.scrollBy(delta.toFloat())
+            }
         }
     }
     LaunchedEffect(highlightSubPostId) {
@@ -339,7 +366,8 @@ internal fun SubPostsContent(
     }
     val title = if (post == null) stringResource(R.string.title_sub_posts_default)
         else stringResource(R.string.title_sub_posts, post.get { floor }, state.totalCount)
-    val hasReplyBar = post != null && account != null && !LocalContext.current.appPreferences.hideReply
+    val hasReplyBar = (post != null || isSheet && resolvedPostId > 0L && !state.loadFailed) &&
+        account != null && !LocalContext.current.appPreferences.hideReply
     val replyBackdrop = if (hasReplyBar && glassSamplingStrength() > 0f) rememberLayerBackdrop { drawRect(replyBackground); drawContent() } else null
     MyScaffold(
         modifier = if (isSheet) Modifier.replySheetSize().fillMaxWidth() else Modifier.fillMaxSize(),
@@ -399,7 +427,7 @@ internal fun SubPostsContent(
             }
         }
     ) { paddingValues ->
-        if (post == null) {
+        if (post == null && (!isSheet || state.loadFailed)) {
             StateScreen(
                 modifier = Modifier.fillMaxSize().padding(paddingValues),
                 isEmpty = true,
@@ -422,7 +450,7 @@ internal fun SubPostsContent(
             } else Modifier.padding(paddingValues),
             indicatorBottomInset = bottomSpace + 8.dp,
             isLoading = state.isLoading,
-            enableLoadMore = !state.isRefreshing && !state.moreFailed && !state.loadFailed,
+            enableLoadMore = post != null && !state.isRefreshing && !state.moreFailed && !state.loadFailed,
             onLoadMore = { loadNext() },
             loadEnd = !state.hasMore,
             lazyListState = lazyListState,
@@ -432,7 +460,10 @@ internal fun SubPostsContent(
                 state = lazyListState,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = bottomSpace),
             ) {
-                if (showParent) item(key = "Post$resolvedPostId") {
+                if (showParent && post == null) item(key = "Post$resolvedPostId") {
+                    ReplyLoadingRow(original = true)
+                }
+                if (showParent && post != null) item(key = "Post$resolvedPostId") {
                     PostCard(
                         postHolder = post,
                         contentRenders = state.postContentRenders,
@@ -488,14 +519,6 @@ internal fun SubPostsContent(
                         Text(stringResource(R.string.btn_reload))
                     }
                 }
-                if (state.isRefreshing && subPosts.isEmpty()) item(key = "LoadingReplies") {
-                    Text(
-                        text = stringResource(R.string.text_loading),
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        color = palette.textSecondary,
-                    )
-                }
                 itemsIndexed(
                     items = subPosts,
                     key = { _, subPost -> subPost.id }
@@ -549,7 +572,8 @@ internal fun SubPostsContent(
                         },
                     )
                 }
-                if (subPosts.isEmpty() && !state.hasMore && !state.loadFailed) {
+                items(loadingRows, key = { "LoadingReply$it" }) { ReplyLoadingRow() }
+                if (subPosts.isEmpty() && !state.hasMore && !state.loadFailed && loadingRows == 0) {
                     item(key = "EmptySubPosts") {
                         Text(
                             text = stringResource(R.string.tip_empty),
@@ -693,7 +717,10 @@ private fun SubPostItem(
             val metadata = getDescText(subPost.get { time }.toLong(), author?.get { ip_address })
             val profile = { author?.let { onUserClick(it.get()) }; Unit }
             val reaction: @Composable () -> Unit = {
-                PostAgreeBtn(hasAgreed, agreeNum, { onAgree(subPost.get()) })
+                PostAgreeBtn(
+                    hasAgreed, agreeNum, { onAgree(subPost.get()) },
+                    showCount = !item.fromPreview || subPost.get { agree } != null,
+                )
             }
             ReplyRow(
                 nestedReply = true, immersive = author == null,

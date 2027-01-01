@@ -33,6 +33,13 @@ import kotlin.math.roundToInt
 internal fun replyListIndex(replyIndex: Int, showParent: Boolean, showRetry: Boolean = false): Int =
     replyIndex + (if (showParent) 1 else 0) + (if (showRetry) 1 else 0)
 
+// Reveal the clipped edge, keeping the parent on screen when possible.
+internal fun replyScrollDelta(offset: Int, size: Int, start: Int, end: Int): Int {
+    val top = offset - start
+    if (top < 0) return top
+    return (offset + size - end).coerceIn(0, top)
+}
+
 internal fun replySheetHeight(available: Int, statusBar: Int, clearance: Int): Int {
     val gap = maxOf((available * 0.072f).roundToInt(), statusBar + clearance)
     return (available - gap).coerceAtLeast(0)
