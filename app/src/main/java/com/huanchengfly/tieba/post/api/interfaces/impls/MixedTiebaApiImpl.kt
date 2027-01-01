@@ -1383,11 +1383,14 @@ object MixedTiebaApiImpl : ITiebaApi {
         mark: Int,
         lastPostId: Long?,
     ): Flow<PbPageResponse> {
-        return RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_V12_API.pbPageFlow(
+        // V12 flattens inline reply photos to "[图片]". Match pbFloor so the page
+        // already includes structured pictures without a request for each floor.
+        val version = ClientVersion.TIEBA_V22
+        return RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_V22_API.pbPageFlow(
             buildProtobufRequestBody(
                 PbPageRequest(
                     PbPageRequestData(
-                        common = buildCommonRequest(clientVersion = ClientVersion.TIEBA_V12),
+                        common = buildCommonRequest(clientVersion = version),
                         kz = threadId,
                         pid = postId,
                         pn = page,
@@ -1435,7 +1438,8 @@ object MixedTiebaApiImpl : ITiebaApi {
                         with_floor = 1
                     )
                 ),
-                clientVersion = ClientVersion.TIEBA_V12
+                clientVersion = version,
+                needSToken = false
             )
         )
     }

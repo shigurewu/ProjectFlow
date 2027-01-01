@@ -233,13 +233,14 @@ val List<PbContent>.renders: ImmutableList<PbContentRender>
 
                 3 -> {
                     val (width, height) = it.mediaDimensions()
+                    val url = it.picUrl
                     renders.add(
                         PicContentRender(
-                            picUrl = it.picUrl,
+                            picUrl = url,
                             originUrl = it.originSrc,
                             showOriginBtn = it.showOriginalBtn == 1,
                             originSize = it.originSize,
-                            picId = ImageUtil.getPicId(it.originSrc),
+                            picId = ImageUtil.getPicId(it.originSrc.ifBlank { url }),
                             width = width,
                             height = height
                         )
@@ -364,6 +365,22 @@ val User.bawuType: String?
         if (bawu_type == "manager") "吧主" else "小吧主"
     } else null
 
+// pbPage adds its own author separator. Both endpoints can also insert a text
+// space between two photos, which would otherwise become a blank paragraph.
+internal fun List<PbContent>.replyContent(): List<PbContent> {
+    if (size < 2) return this
+    fun PbContent.isPhoto() = type == 3 || type == 20
+    return filterIndexed { index, part ->
+        when {
+            part.type != 0 -> true
+            index == 0 && part.text == " : " -> false
+            index in 1 until lastIndex && part.text.isBlank() ->
+                !(this[index - 1].isPhoto() && this[index + 1].isPhoto())
+            else -> true
+        }
+    }
+}
+
 val Post.subPostContents: ImmutableList<AnnotatedString>
     get() = sub_post_list?.sub_post_list?.map { it.getContentText(origin_thread_info?.author?.id) }
         ?.toImmutableList()
@@ -371,7 +388,7 @@ val Post.subPostContents: ImmutableList<AnnotatedString>
 
 val Post.subPosts: ImmutableList<SubPostItemData>
     get() = sub_post_list?.sub_post_list?.map {
-        val parts = it.content.renders
+        val parts = it.content.replyContent().renders
         SubPostItemData(
             subPost = it.wrapImmutable(),
             subPostContent = it.getContentText(origin_thread_info?.author?.id, parts),
@@ -382,7 +399,7 @@ val Post.subPosts: ImmutableList<SubPostItemData>
 @OptIn(ExperimentalTextApi::class)
 fun SubPostList.getContentText(
     threadAuthorId: Long? = null,
-    parts: List<PbContentRender> = content.renders,
+    parts: List<PbContentRender> = content.replyContent().renders,
 ): AnnotatedString {
     val context = App.INSTANCE
     val accentColor = Color(ThemeUtils.getColorByAttr(context, R.attr.colorNewPrimary))
