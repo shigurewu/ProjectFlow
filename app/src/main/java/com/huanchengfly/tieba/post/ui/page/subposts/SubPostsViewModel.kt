@@ -75,7 +75,7 @@ class SubPostsViewModel @Inject constructor() :
                 intentFlow.filterIsInstance<SubPostsUiIntent.Load>()
                     .flatMapLatest { it.producePartialChange() },
                 intentFlow.pageRequests()
-                    .flatMapLatest { it.producePartialChange() },
+                    .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<SubPostsUiIntent.Agree>()
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<SubPostsUiIntent.DeletePost>()
@@ -195,6 +195,7 @@ sealed interface SubPostsUiIntent : UiIntent {
         val postId: Long,
         val page: Int,
         val generation: Int,
+        val previous: Boolean = false,
     ) : SubPostsUiIntent
 
     data class Agree(
@@ -223,6 +224,7 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
                 is Preview -> Start.reduce(if (oldState.generation == 0) snapshot else oldState)
                 is Start -> oldState.copy(
                     isRefreshing = true, isLoading = false,
+                    loadingPrevious = false, previousFailed = false,
                     loadFailed = false, moreFailed = false,
                     generation = oldState.generation + 1,
                 )
@@ -240,7 +242,7 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
                     post = post.withParentLocation(oldState.post),
                     postContentRenders = postContentRenders,
                     previewOnly = false,
-                    subPosts = oldState.mergeReplies(subPosts, append = false, hasMore = hasMore),
+                    subPosts = subPosts.distinctBy { it.id }.toImmutableList(),
                 )
 
                 is Failure -> oldState.copy(
@@ -270,11 +272,22 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
     sealed class LoadMore(val request: SubPostsUiIntent.LoadMore) : SubPostsPartialChange {
         override fun reduce(oldState: SubPostsUiState): SubPostsUiState {
             // A refresh or deletion may invalidate a page while it is in flight.
-            if (oldState.generation != request.generation || oldState.currentPage + 1 != request.page ||
+            val previous = request.previous
+            val expectedPage = if (previous) oldState.firstPage - 1 else oldState.currentPage + 1
+            if (oldState.generation != request.generation || expectedPage != request.page || expectedPage < 1 ||
                 oldState.isRefreshing || oldState.parentDeleted) return oldState
             return when (this) {
-                is Start -> oldState.copy(isLoading = true, moreFailed = false)
-                is Success -> oldState.copy(
+                is Start -> if (previous) oldState.copy(loadingPrevious = true, previousFailed = false)
+                    else oldState.copy(isLoading = true, moreFailed = false)
+                is Success -> if (previous) oldState.copy(
+                    loadingPrevious = false,
+                    previousFailed = false,
+                    anti = anti ?: oldState.anti,
+                    firstPage = request.page,
+                    totalPage = totalPage,
+                    totalCount = totalCount,
+                    subPosts = (subPosts + oldState.subPosts).distinctBy { it.id }.toImmutableList(),
+                ) else oldState.copy(
                     isLoading = false,
                     moreFailed = false,
                     hasMore = hasMore,
@@ -282,9 +295,11 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
                     currentPage = request.page,
                     totalPage = totalPage,
                     totalCount = totalCount,
-                    subPosts = oldState.mergeReplies(subPosts, append = true, hasMore = hasMore),
+                    subPosts = (oldState.subPosts + subPosts).distinctBy { it.id }.toImmutableList(),
                 )
-                is Failure -> oldState.copy(
+                is Failure -> if (previous) oldState.copy(
+                    loadingPrevious = false, previousFailed = true, generation = oldState.generation + 1,
+                ) else oldState.copy(
                     isLoading = false, moreFailed = true, generation = oldState.generation + 1,
                 )
             }
@@ -348,7 +363,7 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
         override fun reduce(oldState: SubPostsUiState): SubPostsUiState = when (this) {
             is Success -> {
                 if (subPostId == null) {
-                    oldState.copy(parentDeleted = true, isLoading = false)
+                    oldState.copy(parentDeleted = true, isLoading = false, loadingPrevious = false)
                 } else if (oldState.subPosts.none { it.id == subPostId }) {
                     oldState
                 } else {
@@ -356,6 +371,7 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
                     oldState.copy(
                         generation = oldState.generation + 1,
                         isLoading = false,
+                        loadingPrevious = false,
                         totalCount = count,
                         hasMore = oldState.hasMore && count > 0,
                         subPosts = oldState.subPosts.filterNot { it.id == subPostId }.toImmutableList(),
@@ -405,7 +421,8 @@ private fun SubPostItemData.updateAgreeStatus(hasAgreed: Int): SubPostItemData =
 data class SubPostsUiState(
     val generation: Int = 0,
     val previewOnly: Boolean = false,
-    val openingReplyId: Long = 0L,
+    val loadingPrevious: Boolean = false,
+    val previousFailed: Boolean = false,
     val loadFailed: Boolean = false,
     val moreFailed: Boolean = false,
     val parentDeleted: Boolean = false,
@@ -426,13 +443,9 @@ data class SubPostsUiState(
     val subPosts: ImmutableList<SubPostItemData> = persistentListOf(),
 ) : UiState
 
-internal fun SubPostsUiState.displayReplies(): ImmutableList<SubPostItemData> {
-    if (!previewOnly) return subPosts
-    val selected = subPosts.firstOrNull { it.id == openingReplyId && openingReplyId != 0L }
-    if (loadFailed) return if (selected == null) subPosts
-        else (listOf(selected) + subPosts.filterNot { it.id == openingReplyId }).toImmutableList()
-    return if (selected == null) persistentListOf() else persistentListOf(selected)
-}
+// Thread previews are a selection, not an ordered page. Only expose them as an offline fallback.
+internal fun SubPostsUiState.displayReplies(): ImmutableList<SubPostItemData> =
+    if (previewOnly && !loadFailed) persistentListOf() else subPosts
 
 // The floor endpoint sometimes omits the location shown on the thread.
 private fun ImmutableHolder<Post>.withParentLocation(previous: ImmutableHolder<Post>?): ImmutableHolder<Post> {
@@ -445,23 +458,7 @@ private fun ImmutableHolder<Post>.withParentLocation(previous: ImmutableHolder<P
     return current.copy(author = author.copy(ip_address = oldAuthor.ip_address)).wrapImmutable()
 }
 
-// A thread preview is a selection, not page one. Keep only the tapped row
-// ahead of the server-ordered replies until its own page supplies the real row.
-private fun SubPostsUiState.mergeReplies(
-    page: List<SubPostItemData>,
-    append: Boolean,
-    hasMore: Boolean,
-): ImmutableList<SubPostItemData> {
-    val rows = (if (append) subPosts.filterNot { it.fromPreview } + page else page)
-        .distinctBy { it.id }
-    if (openingReplyId == 0L) return rows.toImmutableList()
-    val selected = rows.firstOrNull { it.id == openingReplyId }
-        ?: subPosts.firstOrNull { hasMore && it.fromPreview && it.id == openingReplyId }
-        ?: return rows.toImmutableList()
-    return (listOf(selected) + rows.filterNot { it.id == openingReplyId }).toImmutableList()
-}
-
-internal fun ThreadUiState.replyPreview(threadId: Long, postId: Long, openingReplyId: Long = 0L): SubPostsUiState? {
+internal fun ThreadUiState.replyPreview(threadId: Long, postId: Long): SubPostsUiState? {
     if (postId <= 0L || threadInfo?.get { id } != threadId) return null
     val parent = data.firstOrNull { it.post.get { id } == postId }
         ?: latestPosts.firstOrNull { it.post.get { id } == postId } ?: return null
@@ -471,7 +468,6 @@ internal fun ThreadUiState.replyPreview(threadId: Long, postId: Long, openingRep
     }.toImmutableList()
     return SubPostsUiState(
         previewOnly = true,
-        openingReplyId = openingReplyId,
         isRefreshing = true,
         forum = forum,
         thread = threadInfo,
@@ -488,13 +484,18 @@ internal fun SubPostsUiState.nextPage(
     fallbackForumId: Long,
     fallbackPostId: Long,
     retry: Boolean = false,
+    previous: Boolean = false,
 ): SubPostsUiIntent.LoadMore? {
     if (post == null || threadId <= 0L) return null
-    if (isRefreshing || isLoading || !hasMore || parentDeleted || loadFailed || (moreFailed && !retry)) return null
+    if (isRefreshing || isLoading || loadingPrevious || parentDeleted || loadFailed || previewOnly) return null
+    if (previous) {
+        if (firstPage <= 1 || (previousFailed && !retry)) return null
+    } else if (!hasMore || (moreFailed && !retry)) return null
     val pid = post.get { id }.takeIf { it > 0L } ?: fallbackPostId
     val fid = forum?.get { id }?.takeIf { it > 0L } ?: fallbackForumId
     if (pid <= 0L || fid <= 0L) return null
-    return SubPostsUiIntent.LoadMore(fid, threadId, pid, currentPage + 1, generation)
+    val page = if (previous) firstPage - 1 else currentPage + 1
+    return SubPostsUiIntent.LoadMore(fid, threadId, pid, page, generation, previous)
 }
 
 sealed interface SubPostsUiEvent : UiEvent

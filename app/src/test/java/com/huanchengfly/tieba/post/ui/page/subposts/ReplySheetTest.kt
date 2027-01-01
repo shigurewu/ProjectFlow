@@ -31,7 +31,9 @@ class ReplySheetTest {
         assertEquals(0, replySheetHeight(32, 30, 12))
     }
 
-    @Test fun onlyTheVisibleParentTakesAListSlot() {
+    @Test fun locationAccountsForParentAndEarlierPageControl() {
+        assertEquals(4, replyListIndex(2, showParent = true, showPrevious = true))
+        assertEquals(3, replyListIndex(2, showParent = false, showPrevious = true))
         assertEquals(0, replyListIndex(0, showParent = false))
         assertEquals(1, replyListIndex(0, showParent = true))
         assertEquals(38, replyListIndex(38, showParent = false))

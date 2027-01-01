@@ -65,16 +65,15 @@ class SubPostsStateTest {
         assertEquals(base, loaded.reduce(first))
     }
 
-    @Test fun tappedReplyStaysUnderTheParentWhenTheServerOrdersItDifferently() {
-        val preview = checkNotNull(previewThread().replyPreview(9, 8, 101))
+    @Test fun repliesBeforeTheTargetKeepTheirServerOrder() {
+        val preview = checkNotNull(previewThread().replyPreview(9, 8))
         val opening = Load.Preview(preview).reduce(SubPostsUiState())
-        assertEquals(listOf(101L), opening.displayReplies().map { it.id })
-        assertTrue(opening.displayReplies().single().fromPreview)
+        assertTrue(opening.displayReplies().isEmpty())
         val full = loaded.copy(
             subPosts = persistentListOf(reply(105), reply(100), reply(101), reply(101))
         ).reduce(opening)
-        assertEquals(listOf(101L, 105L, 100L), full.displayReplies().map { it.id })
-        assertFalse(full.displayReplies().first().fromPreview)
+        assertEquals(listOf(105L, 100L, 101L), full.displayReplies().map { it.id })
+        assertEquals(2, full.displayReplies().indexOfFirst { it.id == 101L })
         assertEquals(3, full.totalCount)
         assertEquals(8L, full.post?.get { id })
     }
@@ -88,19 +87,59 @@ class SubPostsStateTest {
         assertEquals(3, offline.displayReplies().size)
     }
 
-    @Test fun laterPageReplacesOnlyTheSelectedPreviewAndNeverDuplicatesIt() {
-        val preview = checkNotNull(previewThread().replyPreview(9, 8, 102))
+    @Test fun laterTargetIsNotInsertedOnTheFirstPageOrDuplicated() {
+        val preview = checkNotNull(previewThread().replyPreview(9, 8))
         val first = loaded.reduce(Load.Preview(preview).reduce(SubPostsUiState()))
-        assertEquals(listOf(102L, 100L, 101L), first.displayReplies().map { it.id })
-        assertTrue(first.displayReplies().first().fromPreview)
+        assertEquals(listOf(100L, 101L), first.displayReplies().map { it.id })
         val after = success.reduce(first)
-        assertEquals(listOf(102L, 100L, 101L), after.displayReplies().map { it.id })
-        assertFalse(after.displayReplies().first().fromPreview)
+        assertEquals(listOf(100L, 101L, 102L), after.displayReplies().map { it.id })
+        assertTrue(after.displayReplies().none { it.fromPreview })
         assertNull(after.nextPage(9, 10, 8))
-        val deleted = DeletePost.Success(8, 102).reduce(first)
+        val deleted = DeletePost.Success(8, 102).reduce(after)
         assertEquals(listOf(100L, 101L), success.reduce(deleted).displayReplies().map { it.id })
         val missing = loaded.copy(hasMore = false).reduce(first)
         assertEquals(listOf(100L, 101L), missing.displayReplies().map { it.id })
+    }
+
+    @Test fun openingOnTheLastPageCanWalkBackToPageOneWithoutChangingTheTail() {
+        val last = loaded.copy(currentPage = 3, totalPage = 3, hasMore = false)
+            .reduce(Load.Start.reduce(SubPostsUiState()))
+        val older = checkNotNull(last.nextPage(9, 0, 0, previous = true))
+        assertEquals(2, older.page)
+        val loading = LoadMore.Start(older).reduce(last)
+        assertTrue(loading.loadingPrevious)
+        assertNull(loading.nextPage(9, 0, 0, previous = true))
+        val twoPages = LoadMore.Success(
+            older, persistentListOf(reply(98), reply(99), reply(100)), true, 3, 5
+        ).reduce(loading)
+        assertEquals(listOf(98L, 99L, 100L, 101L), twoPages.displayReplies().map { it.id })
+        assertEquals(3, twoPages.currentPage)
+        assertNull(twoPages.nextPage(9, 0, 0))
+        val oldest = checkNotNull(twoPages.nextPage(9, 0, 0, previous = true))
+        assertEquals(1, oldest.page)
+        val full = LoadMore.Success(oldest, persistentListOf(reply(97)), true, 3, 5).reduce(twoPages)
+        assertEquals(listOf(97L, 98L, 99L, 100L, 101L), full.displayReplies().map { it.id })
+        assertNull(full.nextPage(9, 0, 0, previous = true))
+    }
+
+    @Test fun previousPageRetryIsIndependentAndCannotRestoreAnOldList() {
+        val middle = loaded.copy(currentPage = 2, totalPage = 3).reduce(Load.Start.reduce(base))
+        val previous = checkNotNull(middle.nextPage(9, 0, 0, previous = true))
+        val failed = LoadMore.Failure(previous, Exception()).reduce(LoadMore.Start(previous).reduce(middle))
+        assertTrue(failed.previousFailed)
+        assertFalse(failed.moreFailed)
+        assertNull(failed.nextPage(9, 0, 0, previous = true))
+        assertEquals(3, failed.nextPage(9, 0, 0)?.page)
+        val retry = checkNotNull(failed.nextPage(9, 0, 0, previous = true, retry = true))
+        val result = LoadMore.Success(retry, persistentListOf(reply(99)), true, 3, 4)
+        val deleted = DeletePost.Success(8, 101).reduce(LoadMore.Start(retry).reduce(failed))
+        assertFalse(deleted.loadingPrevious)
+        assertSame(deleted, result.reduce(deleted))
+        val refreshed = loaded.reduce(Load.Start.reduce(failed))
+        assertSame(refreshed, result.reduce(refreshed))
+        val retried = result.reduce(LoadMore.Start(retry).reduce(failed))
+        assertFalse(retried.previousFailed)
+        assertEquals(3, retried.nextPage(9, 0, 0)?.page)
     }
 
     @Test fun parentLocationOnlyFallsBackForTheSameFloorAndAuthor() {

@@ -45,10 +45,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -174,8 +179,8 @@ fun SubPostsSheetPage(
         }
     }
     val source = threadEntry?.let { hiltViewModel<ThreadViewModel>(it) }
-    val preview = remember(viewModel, threadId, postId, subPostId) {
-        source?.uiState?.value?.replyPreview(threadId, postId, subPostId)
+    val preview = remember(viewModel, threadId, postId) {
+        source?.uiState?.value?.replyPreview(threadId, postId)
     }
     ProvideNavigator(navigator) {
         SubPostsContent(
@@ -214,9 +219,7 @@ internal fun SubPostsContent(
     val thread = state.thread
     val post = state.post
     val anti = state.anti
-    val subPosts = remember(state.subPosts, state.previewOnly, state.loadFailed, state.openingReplyId) {
-        state.displayReplies()
-    }
+    val subPosts = state.displayReplies()
     val loadingRows = when {
         state.loadFailed -> 0
         post == null && isSheet -> 3
@@ -227,14 +230,20 @@ internal fun SubPostsContent(
     val resolvedForumId = forum?.get { id }?.takeIf { it > 0 } ?: forumId
     val resolvedPostId = post?.get { id }?.takeIf { it > 0 } ?: postId
     var targetId by rememberSaveable(subPostId) { mutableStateOf(subPostId) }
-    var lookupId by rememberSaveable(subPostId) { mutableStateOf(if (loadFromSubPost) subPostId else 0L) }
+    var lookupId by rememberSaveable(subPostId) {
+        mutableStateOf(if (loadFromSubPost || isSheet) subPostId else 0L)
+    }
+    var previousBoundary by remember { mutableStateOf<Pair<Int, Long>?>(null) }
 
     fun refresh() {
         viewModel.send(SubPostsUiIntent.Load(resolvedForumId, threadId, resolvedPostId, lookupId))
     }
 
-    fun loadNext(retry: Boolean = false) {
-        viewModel.uiState.value.nextPage(threadId, forumId, postId, retry)?.let(viewModel::send)
+    fun loadPage(retry: Boolean = false, previous: Boolean = false) {
+        val current = viewModel.uiState.value
+        val request = current.nextPage(threadId, forumId, postId, retry, previous) ?: return
+        if (previous) previousBoundary = current.subPosts.firstOrNull()?.let { request.page to it.id }
+        viewModel.send(request)
     }
 
     LaunchedEffect(viewModel) {
@@ -257,22 +266,49 @@ internal fun SubPostsContent(
     var parentExpanded by rememberSaveable(threadId, postId) { mutableStateOf(true) }
     val canToggleParent = isSheet && (subPosts.isNotEmpty() || loadingRows > 0)
     val showParent = !canToggleParent || parentExpanded
+    val showPrevious = state.firstPage > 1 && !state.previewOnly
+    val firstReplySlot = replyListIndex(0, showParent, state.loadFailed, showPrevious)
     var highlightSubPostId by remember { mutableStateOf(0L) }
     var locatedId by rememberSaveable { mutableStateOf(0L) }
 
-    LaunchedEffect(targetId, state, showParent) {
-        if (targetId == 0L) return@LaunchedEffect
-        val index = subPosts.indexOfFirst { it.id == targetId }
-        // A pinned preview may still need data from a later page even after it is visible.
-        val needsDetails = if (index < 0) locatedId != targetId else subPosts[index].fromPreview
-        if (needsDetails && !state.isRefreshing && state.currentPage < state.firstPage + 2) {
-            loadNext()
+    // LazyColumn preserves a visible reply by key. If the parent/header was at
+    // the top instead, stay near the page boundary rather than skipping a page.
+    LaunchedEffect(state.firstPage, state.generation) {
+        val (page, boundaryId) = previousBoundary ?: return@LaunchedEffect
+        previousBoundary = null
+        if (page != state.firstPage || lazyListState.firstVisibleItemIndex > firstReplySlot) return@LaunchedEffect
+        val index = subPosts.indexOfFirst { it.id == boundaryId }
+        if (index > 0) {
+            val layout = lazyListState.layoutInfo
+            val viewport = layout.viewportEndOffset - layout.afterContentPadding - layout.viewportStartOffset
+            lazyListState.requestScrollToItem(firstReplySlot + index, -viewport / 2)
         }
-        if (index >= 0 && locatedId != targetId) {
-            highlightSubPostId = targetId
-            if (state.isRefreshing) return@LaunchedEffect
-            val slot = replyListIndex(index, showParent, state.loadFailed)
-            val itemCount = replyListIndex(subPosts.size, showParent, state.loadFailed) +
+    }
+
+    // A backward drag near the first loaded row requests history without consuming the gesture.
+    val approachPrevious by rememberUpdatedState {
+        if (showPrevious && !state.previousFailed && !state.loadingPrevious &&
+            lazyListState.firstVisibleItemIndex <= firstReplySlot + 2) {
+            loadPage(previous = true)
+        }
+    }
+    val previousScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f && source == NestedScrollSource.UserInput) approachPrevious()
+                return Offset.Zero
+            }
+        }
+    }
+
+    LaunchedEffect(targetId, state, firstReplySlot) {
+        if (targetId == 0L || locatedId == targetId || state.isRefreshing || state.previewOnly) return@LaunchedEffect
+        val index = subPosts.indexOfFirst { it.id == targetId }
+        if (index < 0) {
+            if (state.currentPage < state.firstPage + 2) loadPage()
+        } else {
+            val slot = firstReplySlot + index
+            val itemCount = firstReplySlot + subPosts.size +
                 if (state.moreFailed) 1 else 0
             val layout = snapshotFlow { lazyListState.layoutInfo }.first { info ->
                 val visible = info.visibleItemsInfo
@@ -282,10 +318,12 @@ internal fun SubPostsContent(
                         visible.any { it.index == slot && it.key == targetId })
             }
             locatedId = targetId
+            highlightSubPostId = targetId
             if (lazyListState.isScrollInProgress) return@LaunchedEffect
             val row = layout.visibleItemsInfo.firstOrNull { it.key == targetId }
             if (row == null) {
-                lazyListState.requestScrollToItem(slot)
+                val viewport = layout.viewportEndOffset - layout.afterContentPadding - layout.viewportStartOffset
+                lazyListState.requestScrollToItem(slot, -viewport / 3)
             } else {
                 val delta = replyScrollDelta(
                     row.offset, row.size, layout.viewportStartOffset,
@@ -451,12 +489,13 @@ internal fun SubPostsContent(
             indicatorBottomInset = bottomSpace + 8.dp,
             isLoading = state.isLoading,
             enableLoadMore = post != null && !state.isRefreshing && !state.moreFailed && !state.loadFailed,
-            onLoadMore = { loadNext() },
+            onLoadMore = { loadPage() },
             loadEnd = !state.hasMore,
             lazyListState = lazyListState,
             isEmpty = subPosts.isEmpty() && !state.hasMore,
         ) {
             MyLazyColumn(
+                modifier = Modifier.nestedScroll(previousScroll),
                 state = lazyListState,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = bottomSpace),
             ) {
@@ -517,6 +556,19 @@ internal fun SubPostsContent(
                         onClick = { refresh() }, modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(stringResource(R.string.btn_reload))
+                    }
+                }
+                if (showPrevious) item(key = "PreviousReplies") {
+                    androidx.compose.material3.TextButton(
+                        onClick = { loadPage(retry = true, previous = true) },
+                        enabled = !state.isRefreshing && !state.loadingPrevious && !state.isLoading && !state.loadFailed,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(when {
+                            state.loadingPrevious -> R.string.text_loading
+                            state.previousFailed -> R.string.retry_previous_replies
+                            else -> R.string.load_earlier_replies
+                        }))
                     }
                 }
                 itemsIndexed(
@@ -586,7 +638,7 @@ internal fun SubPostsContent(
                 if (state.moreFailed) {
                     item(key = "RetrySubPosts") {
                         androidx.compose.material3.TextButton(
-                            onClick = { loadNext(retry = true) },
+                            onClick = { loadPage(retry = true) },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(stringResource(R.string.tip_load_failed_retry)) }
                     }
