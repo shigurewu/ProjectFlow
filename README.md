@@ -14,7 +14,9 @@ Project Flow 原名 Flux，是一款非官方 Android 贴吧客户端，基于 [
 
 ## 从 Flux 升级
 
-下载 `ProjectFlow-v2.0.0.apk` 直接覆盖安装，无需卸载 Flux。正式版保留原包名 `com.shigurewu.flux` 和签名。为兼容 Flux 旧版的更新检查，2.0.0 同时提供文件名为 `Flux-v2.0.0.apk` 的同一安装包，任选其一即可。
+正式版沿用 Flux 的包名 `com.shigurewu.flux` 和签名。请从[最新发布页](https://github.com/shigurewu/ProjectFlow/releases/latest)下载 `ProjectFlow-v<版本号>.apk`，直接覆盖安装，无需卸载 Flux。
+
+2.0.0 为旧版更新器额外提供了同一安装包的 Flux 副本。后续版本只发布 Project Flow 安装包。如果旧版 Flux 找不到更新，请手动从上方链接下载。
 
 此前单独安装的 Project Flow 1.0.x 测试版使用另一个包名，能与正式版共存。账号、浏览记录和设置不会从测试版自动迁移。
 
@@ -61,7 +63,7 @@ EOF
 ./gradlew :app:assembleRelease
 ```
 
-产物位于 `app/build/outputs/apk/release/`。
+正式版只生成并发布 `app/build/outputs/apk/release/ProjectFlow-v<版本号>.apk`，不再复制为 `Flux-v*.apk`。发布前请核对包名与签名证书，确保与上一正式版一致。
 
 ## 上游与许可
 
