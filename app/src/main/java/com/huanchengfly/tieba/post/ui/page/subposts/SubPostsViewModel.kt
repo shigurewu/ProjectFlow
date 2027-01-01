@@ -33,6 +33,7 @@ import com.huanchengfly.tieba.post.arch.UiIntent
 import com.huanchengfly.tieba.post.arch.UiState
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.ui.common.PbContentRender
+import com.huanchengfly.tieba.post.ui.page.thread.ThreadUiState
 import com.huanchengfly.tieba.post.utils.BlockManager.shouldBlock
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
@@ -104,7 +105,10 @@ class SubPostsViewModel @Inject constructor() :
                         page.total_count
                     )
                 }
-                .onStart { emit(SubPostsPartialChange.Load.Start) }
+                .onStart {
+                    emit(if (preview != null) SubPostsPartialChange.Load.Preview(preview)
+                        else SubPostsPartialChange.Load.Start)
+                }
                 .catch { emit(SubPostsPartialChange.Load.Failure(it)) }
 
         private fun SubPostsUiIntent.LoadMore.producePartialChange(): Flow<SubPostsPartialChange.LoadMore> =
@@ -182,6 +186,7 @@ sealed interface SubPostsUiIntent : UiIntent {
         val postId: Long,
         val subPostId: Long = 0L,
         val page: Int = 1,
+        val preview: SubPostsUiState? = null,
     ) : SubPostsUiIntent
 
     data class LoadMore(
@@ -215,6 +220,7 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
     sealed class Load : SubPostsPartialChange {
         override fun reduce(oldState: SubPostsUiState): SubPostsUiState =
             when (this) {
+                is Preview -> Start.reduce(if (oldState.generation == 0) snapshot else oldState)
                 is Start -> oldState.copy(
                     isRefreshing = true, isLoading = false,
                     loadFailed = false, moreFailed = false,
@@ -242,6 +248,7 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
             }
 
         data object Start : Load()
+        class Preview(val snapshot: SubPostsUiState) : Load()
 
         data class Success(
             val anti: ImmutableHolder<Anti>?,
@@ -414,6 +421,28 @@ data class SubPostsUiState(
     val postContentRenders: ImmutableList<PbContentRender> = persistentListOf(),
     val subPosts: ImmutableList<SubPostItemData> = persistentListOf(),
 ) : UiState
+
+// Reuse already-rendered content from the owning thread only. The first real
+// page replaces this snapshot, so it never occupies a page or duplicates rows.
+internal fun ThreadUiState.replyPreview(threadId: Long, postId: Long): SubPostsUiState? {
+    if (postId <= 0L || threadInfo?.get { id } != threadId) return null
+    val parent = data.firstOrNull { it.post.get { id } == postId }
+        ?: latestPosts.firstOrNull { it.post.get { id } == postId } ?: return null
+    if (parent.blocked) return null
+    val replies = parent.subPosts.distinctBy { it.id }.take(4).map {
+        SubPostItemData(it.subPost, it.parts, it.blocked)
+    }.toImmutableList()
+    return SubPostsUiState(
+        isRefreshing = true,
+        forum = forum,
+        thread = threadInfo,
+        anti = anti,
+        post = parent.post,
+        postContentRenders = parent.contentRenders,
+        totalCount = parent.post.get { sub_post_number }.coerceAtLeast(replies.size),
+        subPosts = replies,
+    )
+}
 
 internal fun SubPostsUiState.nextPage(
     threadId: Long,

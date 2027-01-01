@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import com.kyant.shapes.UnevenRoundedRectangle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.Color
@@ -33,20 +34,28 @@ internal fun platformOverlayScrim(): Color {
 }
 
 @Composable
-internal fun platformSheet(): PlatformSheet {
+internal fun platformSheet(replySheetActive: State<Boolean>? = null): PlatformSheet {
     val glass = LocalFlowDesign.current == FlowDesign.Glass
     val colors = MaterialTheme.colorScheme
     // Keep the navigator and anchors alive. Pick the curve when each gesture settles.
     val currentGlass = rememberUpdatedState(glass)
-    val motion = remember {
+    val motion = remember(replySheetActive) {
         object : AnimationSpec<Float> {
             private val apple = spring<Float>(dampingRatio = 0.94f, stiffness = 390f)
             private val pixel = tween<Float>(320, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
+            private val glassReplies = spring<Float>(dampingRatio = .94f, stiffness = 720f)
+            private val pixelReplies = tween<Float>(230, easing = CubicBezierEasing(.16f, .55f, .2f, 1f))
 
             override fun <V : AnimationVector> vectorize(
                 converter: TwoWayConverter<Float, V>
-            ): VectorizedAnimationSpec<V> =
-                if (currentGlass.value) apple.vectorize(converter) else pixel.vectorize(converter)
+            ): VectorizedAnimationSpec<V> {
+                val replies = replySheetActive?.value == true
+                val spec = when {
+                    currentGlass.value -> if (replies) glassReplies else apple
+                    else -> if (replies) pixelReplies else pixel
+                }
+                return spec.vectorize(converter)
+            }
         }
     }
     return if (glass) PlatformSheet(

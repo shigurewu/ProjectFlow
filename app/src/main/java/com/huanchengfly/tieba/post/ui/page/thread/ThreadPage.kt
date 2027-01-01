@@ -1290,7 +1290,7 @@ fun ThreadPage(
                 )
             },
             onOpenSubPosts = {
-                if (curForumId != null) {
+                if (curForumId != null && navBackStackEntry.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) {
                     navigator.navigate(
                         SubPostsSheetPageDestination(
                             forumId = curForumId,
@@ -2300,6 +2300,7 @@ fun PostCard(
     immersiveMode: Boolean = false,
     isCollected: (Post) -> Boolean = { false },
     showSubPosts: Boolean = true,
+    originalReply: Boolean = false,
     onUserClick: (User) -> Unit = {},
     onAgree: () -> Unit = {},
     onReplyClick: (Post) -> Unit = {},
@@ -2316,7 +2317,9 @@ fun PostCard(
     val coroutineScope = rememberCoroutineScope()
     val post = remember(postHolder) { postHolder.get() }
     val glassReply = post.floor > 1 && LocalFlowDesign.current == FlowDesign.Glass
-    val author = postHolder.get { author!! }
+    val author = remember(post) { post.author ?: User(id = post.author_id) }
+    val displayName = author.nameShow.ifBlank { author.name }.ifBlank { stringResource(R.string.flow_unknown_sender) }
+    val isThreadAuthor = threadAuthorId > 0 && author.id == threadAuthorId
     val showTitle = remember(postHolder) {
         post.title.isNotBlank() && post.floor <= 1 && post.is_ntitle != 1
     }
@@ -2412,6 +2415,7 @@ fun PostCard(
         ) {
             ReplyFrame(
                 readingSurface = post.floor <= 1,
+                originalReply = originalReply,
                 immersive = immersiveMode,
                 portrait = {
                     Avatar(data = StringUtil.getAvatarUrl(author.portrait), size = if (glassReply) 34.dp else FlowSpacing.replyAvatar,
@@ -2419,12 +2423,12 @@ fun PostCard(
                 },
                 name = {
                     UserNameText(
-                        userName = StringUtil.getUsernameAnnotatedString(LocalContext.current, author.name, author.nameShow),
-                        userLevel = author.level_id, isLz = author.id == threadAuthorId, bawuType = author.bawuType
+                        userName = StringUtil.getUsernameAnnotatedString(LocalContext.current, author.name, displayName),
+                        userLevel = author.level_id, isLz = isThreadAuthor, bawuType = author.bawuType
                     )
                 },
                 metadata = if (post.floor > 1 && !immersiveMode) getDescText(post.time.toLong(), post.floor, author.ip_address) else "",
-                onProfile = { onUserClick(author) },
+                onProfile = { if (author.id > 0L) onUserClick(author) },
                 reaction = { PostAgreeBtn(hasAgreed, agreeNum, onAgree) },
                 header = {
 
@@ -2463,10 +2467,10 @@ fun PostCard(
                                     userName = StringUtil.getUsernameAnnotatedString(
                                         LocalContext.current,
                                         author.name,
-                                        author.nameShow
+                                        displayName
                                     ),
                                     userLevel = author.level_id,
-                                    isLz = author.id == threadAuthorId,
+                                    isLz = isThreadAuthor,
                                     bawuType = author.bawuType,
                                 )
                             },
@@ -2483,7 +2487,7 @@ fun PostCard(
                                 )
                             },
                             onClick = {
-                                onUserClick(author)
+                                if (author.id > 0L) onUserClick(author)
                             }
                         ) {}
                     }
@@ -2693,6 +2697,7 @@ private fun SubPostItem(
         },
         shape = RoundedCornerShape(0),
         indication = null,
+        clickIntervalMillis = 0L,
         onClick = {
             onOpenSubPosts(subPostList.get { id })
         }
@@ -2707,7 +2712,7 @@ private fun SubPostItem(
                     }
                 }
             }
-            Column {
+            Column(Modifier.fillMaxWidth().replyPressShade()) {
                 PbContentText(
                     text = themedContent,
                     modifier = modifier,

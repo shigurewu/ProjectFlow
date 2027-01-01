@@ -22,5 +22,7 @@ class ReplySheetTest {
         assertEquals(1, replyListIndex(0, showParent = true))
         assertEquals(38, replyListIndex(38, showParent = false))
         assertEquals(39, replyListIndex(38, showParent = true))
+        assertEquals(4, replyListIndex(2, showParent = true, showRetry = true))
+        assertEquals(3, replyListIndex(2, showParent = false, showRetry = true))
     }
 }

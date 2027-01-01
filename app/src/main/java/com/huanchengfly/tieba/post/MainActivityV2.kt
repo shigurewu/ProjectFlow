@@ -692,13 +692,15 @@ class MainActivityV2 : BaseComposeActivity() {
         }
         TiebaLiteLocalProvider {
             TranslucentThemeBackground {
-                val navigator = TiebaNavHostDefaults.rememberBottomSheetNavigator()
+                val replySheetActive = remember { androidx.compose.runtime.mutableStateOf(false) }
+                val navigator = TiebaNavHostDefaults.rememberBottomSheetNavigator(replySheetActive)
                 val navController = rememberNavController(navigator)
                 val glassFade by dataStore.collectPreferenceAsState(booleanPreferencesKey(FlowDesign.Glass.fadePagesKey), false)
                 val pixelFade by dataStore.collectPreferenceAsState(booleanPreferencesKey(FlowDesign.Pixel.fadePagesKey), false)
                 val fadePages = if (LocalFlowDesign.current == FlowDesign.Glass) glassFade else pixelFade
                 val engine = TiebaNavHostDefaults.rememberNavHostEngine(fadePages)
                 val currentDestination by navController.currentDestinationAsState()
+                SideEffect { replySheetActive.value = currentDestination == SubPostsSheetPageDestination }
 
                 // 预测性返回开关:关闭时以高优先级回调接管返回,直接执行导航弹栈
                 // (无手势预览),系统级 predictive back 预览由 manifest 的
@@ -850,10 +852,10 @@ private object TiebaNavHostDefaults {
 
     @OptIn(ExperimentalMaterialApi::class)
     @Composable
-    fun rememberBottomSheetNavigator(): BottomSheetNavigator {
+    fun rememberBottomSheetNavigator(replySheetActive: State<Boolean>): BottomSheetNavigator {
         // Sheet anchors use dp. Font-only changes must retain the attached navigator.
         val pixelsPerDp = LocalDensity.current.density
-        val sheetMotion = platformSheet().motion
+        val sheetMotion = platformSheet(replySheetActive).motion
         return remember(pixelsPerDp) {
             BottomSheetNavigator(
                 ModalBottomSheetState(

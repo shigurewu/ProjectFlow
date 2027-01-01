@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,12 +58,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.util.fastForEach
 import com.huanchengfly.tieba.post.App
+import com.huanchengfly.tieba.post.LocalNavController
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.protos.SubPostList
 import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.bawuType
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
 import com.huanchengfly.tieba.post.arch.GlobalEvent
+import com.huanchengfly.tieba.post.arch.hiltViewModel
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
@@ -73,6 +76,7 @@ import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.CopyTextDialogPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
+import com.huanchengfly.tieba.post.ui.page.thread.ThreadViewModel
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyArgs
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyDialog
 import com.huanchengfly.tieba.post.ui.page.thread.PostAgreeBtn
@@ -100,6 +104,7 @@ import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import com.ramcosta.composedestinations.spec.DestinationStyleBottomSheet
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 internal class ReplyHeaderDrag(private val threshold: Float) {
@@ -160,6 +165,16 @@ fun SubPostsSheetPage(
     loadFromSubPost: Boolean = false,
     viewModel: SubPostsViewModel = pageViewModel()
 ) {
+    val controller = LocalNavController.current
+    val threadEntry = remember(viewModel) {
+        controller.previousBackStackEntry?.takeIf {
+            !loadFromSubPost && it.destination.route == ThreadPageDestination.route
+        }
+    }
+    val source = threadEntry?.let { hiltViewModel<ThreadViewModel>(it) }
+    val preview = remember(viewModel, threadId, postId) {
+        source?.uiState?.value?.replyPreview(threadId, postId)
+    }
     ProvideNavigator(navigator) {
         SubPostsContent(
             viewModel = viewModel,
@@ -169,6 +184,7 @@ fun SubPostsSheetPage(
             subPostId = subPostId,
             loadFromSubPost = loadFromSubPost,
             isSheet = true,
+            preview = preview,
             onNavigateUp = { navigator.navigateUp() }
         )
     }
@@ -184,12 +200,14 @@ internal fun SubPostsContent(
     subPostId: Long = 0L,
     loadFromSubPost: Boolean = false,
     isSheet: Boolean = false,
+    preview: SubPostsUiState? = null,
     onNavigateUp: () -> Unit = {},
 ) {
     val navigator = LocalNavigator.current
     val account = LocalAccount.current
 
-    val state by viewModel.uiState.collectAsState()
+    val loaded by viewModel.uiState.collectAsState()
+    val state = if (loaded.generation == 0 && preview != null) preview else loaded
     val forum = state.forum
     val thread = state.thread
     val post = state.post
@@ -209,10 +227,9 @@ internal fun SubPostsContent(
     }
 
     LaunchedEffect(viewModel) {
-        if (!viewModel.initialized) {
-            viewModel.initialized = true
-            refresh()
-        }
+        viewModel.initialize(listOf(
+            SubPostsUiIntent.Load(resolvedForumId, threadId, resolvedPostId, lookupId, preview = preview)
+        ))
     }
     LaunchedEffect(state.parentDeleted) {
         if (state.parentDeleted) onNavigateUp()
@@ -226,22 +243,28 @@ internal fun SubPostsContent(
     }
 
     val lazyListState = rememberLazyListState()
-    var parentExpanded by rememberSaveable(threadId, postId) { mutableStateOf(false) }
+    var parentExpanded by rememberSaveable(threadId, postId) { mutableStateOf(true) }
     val canToggleParent = isSheet && subPosts.isNotEmpty()
     val showParent = !canToggleParent || parentExpanded
     var highlightSubPostId by remember { mutableStateOf(0L) }
     var locatedId by rememberSaveable { mutableStateOf(0L) }
 
-    // The count now lives outside the list. Position the selected reply directly
-    // below the toolbar, without waiting for another layout or replaying on paging.
+    // Leave the original comment in view when the tapped reply already fits.
     LaunchedEffect(targetId, state, showParent) {
-        if (targetId == 0L || locatedId == targetId || state.isRefreshing || state.loadFailed) return@LaunchedEffect
+        if (targetId == 0L || locatedId == targetId) return@LaunchedEffect
         val index = subPosts.indexOfFirst { it.id == targetId }
         if (index >= 0) {
-            lazyListState.requestScrollToItem(replyListIndex(index, showParent))
-            locatedId = targetId
+            val slot = replyListIndex(index, showParent, state.loadFailed)
+            val layout = snapshotFlow { lazyListState.layoutInfo }.first { it.totalItemsCount > slot }
+            val row = layout.visibleItemsInfo.firstOrNull { it.key == targetId }
+            if (row == null || row.offset < layout.viewportStartOffset ||
+                row.offset + row.size > layout.viewportEndOffset - layout.afterContentPadding) {
+                lazyListState.requestScrollToItem(slot)
+            }
+            // The thread preview may include a reply from a later server page.
+            if (!state.isRefreshing) locatedId = targetId
             highlightSubPostId = targetId
-        } else if (state.currentPage < state.firstPage + 2 && post != null) {
+        } else if (!state.isRefreshing && !state.loadFailed && state.currentPage < state.firstPage + 2 && post != null) {
             loadNext()
         }
     }
@@ -413,6 +436,8 @@ internal fun SubPostsContent(
                     PostCard(
                         postHolder = post,
                         contentRenders = state.postContentRenders,
+                        threadAuthorId = thread?.get { author?.id } ?: 0L,
+                        originalReply = true,
                         canDelete = { canDelete(it.author_id, it.author?.id) },
                         showSubPosts = false,
                         onUserClick = {
@@ -462,6 +487,14 @@ internal fun SubPostsContent(
                     ) {
                         Text(stringResource(R.string.btn_reload))
                     }
+                }
+                if (state.isRefreshing && subPosts.isEmpty()) item(key = "LoadingReplies") {
+                    Text(
+                        text = stringResource(R.string.text_loading),
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        color = palette.textSecondary,
+                    )
                 }
                 itemsIndexed(
                     items = subPosts,

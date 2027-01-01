@@ -95,10 +95,10 @@ fun LongClickMenu(
     shape: Shape = RoundedCornerShape(0.dp),
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     indication: Indication? = LocalIndication.current,
+    clickIntervalMillis: Long = 500L,
     content: @Composable () -> Unit,
 ) {
     var lastClickTime by remember { mutableLongStateOf(0L) }
-    val clickableInterval = 500L
     LaunchedEffect(interactionSource, menuState) {
         launch {
             interactionSource.interactions
@@ -120,7 +120,7 @@ fun LongClickMenu(
                 }
             ) {
                 val currentTime = System.currentTimeMillis()
-                if (currentTime - lastClickTime >= clickableInterval) {
+                if (clickIntervalMillis == 0L || currentTime - lastClickTime >= clickIntervalMillis) {
                     onClick?.invoke()
                 }
                 lastClickTime = currentTime

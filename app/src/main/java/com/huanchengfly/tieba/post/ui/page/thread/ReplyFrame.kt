@@ -15,11 +15,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
+import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
+import com.huanchengfly.tieba.post.ui.theme.flow.FlowGlassShapes
 import com.huanchengfly.tieba.post.ui.theme.flow.FlowListLayout
 import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowListLayout
@@ -28,6 +32,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.Card
 @Composable
 internal fun ReplyFrame(
     readingSurface: Boolean,
+    originalReply: Boolean,
     immersive: Boolean,
     header: @Composable ColumnScope.() -> Unit,
     portrait: @Composable () -> Unit,
@@ -38,10 +43,42 @@ internal fun ReplyFrame(
     content: @Composable ColumnScope.() -> Unit
 ) {
     when {
+        originalReply -> {
+            val glass = LocalFlowDesign.current == FlowDesign.Glass
+            val palette = ExtendedTheme.colors
+            val colors = MaterialTheme.colorScheme
+            val surface = when {
+                !glass -> lerp(colors.surfaceContainerHigh, colors.secondaryContainer, .45f)
+                palette.isNightMode -> lerp(palette.card, palette.text, .055f)
+                else -> palette.card
+            }
+            val accent = if (glass) palette.text else colors.primary
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+                .clip(if (glass) FlowGlassShapes.item else FlowShapes.item).background(surface)) {
+                ReplyRow(
+                    nestedReply = true, immersive = false, portrait = portrait,
+                    name = {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.weight(1f, fill = false)) { name() }
+                            Text(
+                                stringResource(R.string.sub_posts_show_parent),
+                                modifier = Modifier.background(accent.copy(alpha = .11f), CircleShape)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                                color = accent, fontSize = 11.sp, lineHeight = 14.sp,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            )
+                        }
+                    },
+                    metadata = metadata, onProfile = onProfile, reaction = reaction,
+                    showDivider = false, content = content,
+                )
+            }
+        }
         readingSurface -> Card(readingSurface = true, header = header, content = content)
         LocalFlowDesign.current == FlowDesign.Pixel ->
             PixelReply(immersive, portrait, name, metadata, onProfile, reaction, content)
-        else -> ReplyRow(false, immersive, portrait, name, metadata, onProfile, reaction, content)
+        else -> ReplyRow(false, immersive, portrait, name, metadata, onProfile, reaction, content = content)
     }
 }
 
@@ -97,6 +134,7 @@ internal fun ReplyRow(
     metadata: String,
     onProfile: () -> Unit,
     reaction: @Composable () -> Unit,
+    showDivider: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = ExtendedTheme.colors
@@ -137,7 +175,7 @@ internal fun ReplyRow(
                 }
             }
         }
-        HorizontalDivider(
+        if (showDivider) HorizontalDivider(
             modifier = Modifier.padding(start = if (immersive) 0.dp else avatarSize + gap),
             thickness = 0.5.dp,
             color = if (nestedReply && !palette.isNightMode) palette.text.copy(alpha = .10f)

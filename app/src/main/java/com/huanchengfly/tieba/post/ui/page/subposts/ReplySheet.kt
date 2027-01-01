@@ -30,8 +30,8 @@ import com.huanchengfly.tieba.post.ui.theme.flow.FlowDesign
 import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowDesign
 import kotlin.math.roundToInt
 
-internal fun replyListIndex(replyIndex: Int, showParent: Boolean): Int =
-    if (showParent) replyIndex + 1 else replyIndex
+internal fun replyListIndex(replyIndex: Int, showParent: Boolean, showRetry: Boolean = false): Int =
+    replyIndex + (if (showParent) 1 else 0) + (if (showRetry) 1 else 0)
 
 internal fun replySheetHeight(available: Int, statusBar: Int, clearance: Int): Int {
     val gap = maxOf((available * 0.072f).roundToInt(), statusBar + clearance)

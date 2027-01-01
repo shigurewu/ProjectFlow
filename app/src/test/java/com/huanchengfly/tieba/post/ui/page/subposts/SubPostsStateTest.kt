@@ -7,6 +7,7 @@ import com.huanchengfly.tieba.post.api.models.protos.SimpleForum
 import com.huanchengfly.tieba.post.api.models.protos.SubPost
 import com.huanchengfly.tieba.post.api.models.protos.SubPostList
 import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
+import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.mediaDimensions
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.ui.page.subposts.SubPostsPartialChange.Agree
@@ -38,6 +39,62 @@ class SubPostsStateTest {
     private val success = LoadMore.Success(
         page, persistentListOf(reply(101), reply(102), reply(102)), false, 2, 3
     )
+
+    private fun previewThread(): ThreadUiState {
+        val rows = (100L..102L).map { id ->
+            com.huanchengfly.tieba.post.ui.page.thread.SubPostItemData(
+                SubPostList(id = id).wrapImmutable(), androidx.compose.ui.text.AnnotatedString("preview"),
+                persistentListOf(), blocked = false,
+            )
+        }
+        val parent = PostItemData(
+            Post(id = 8, floor = 5, author = User(id = 4), sub_post_number = 3).wrapImmutable(),
+            false, persistentListOf(), persistentListOf(rows[0], rows[1], rows[2]),
+        )
+        return ThreadUiState(threadInfo = ThreadInfo(id = 9).wrapImmutable(), data = persistentListOf(parent))
+    }
+
+    @Test fun fifthFloorAppearsImmediatelyWithoutIncreasingTheThreeReplyCount() {
+        val preview = checkNotNull(previewThread().replyPreview(9, 8))
+        val first = Load.Preview(preview).reduce(SubPostsUiState())
+        assertEquals(5, first.post?.get { floor })
+        assertEquals(3, first.totalCount)
+        assertEquals(listOf(100L, 101L, 102L), first.subPosts.map { it.id })
+        assertTrue(first.isRefreshing)
+        assertNull(first.nextPage(9, 10, 8))
+        assertEquals(base, loaded.reduce(first))
+    }
+
+    @Test fun previewNeverBorrowsAnUnrelatedOrBlockedParent() {
+        val thread = previewThread()
+        assertNull(thread.replyPreview(99, 8))
+        assertNull(thread.replyPreview(9, 99))
+        assertNull(thread.copy(data = persistentListOf(thread.data.single().copy(blocked = true))).replyPreview(9, 8))
+        val latest = thread.copy(data = persistentListOf(), latestPosts = thread.data)
+        assertEquals(8L, latest.replyPreview(9, 8)?.post?.get { id })
+    }
+
+    @Test fun missingProfileDoesNotHideTheParentOrItsReplies() {
+        val thread = previewThread()
+        val anonymous = thread.data.single().copy(
+            post = Post(id = 8, floor = 5, author_id = 4, sub_post_number = 3).wrapImmutable(),
+        )
+        val preview = checkNotNull(thread.copy(data = persistentListOf(anonymous)).replyPreview(9, 8))
+        assertEquals(5, preview.post?.get { floor })
+        assertEquals(3, preview.subPosts.size)
+    }
+
+    @Test fun failedRefreshKeepsOriginalAndRetryReplacesPreview() {
+        val preview = checkNotNull(previewThread().replyPreview(9, 8))
+        val first = Load.Preview(preview).reduce(SubPostsUiState())
+        val failed = Load.Failure(Exception()).reduce(first)
+        assertTrue(failed.loadFailed)
+        assertEquals(preview.post, failed.post)
+        assertEquals(3, failed.subPosts.size)
+        val retry = loaded.reduce(Load.Start.reduce(failed))
+        assertEquals(listOf(100L, 101L), retry.subPosts.map { it.id })
+        assertFalse(retry.loadFailed)
+    }
 
     @Test fun resolvesIdsWhenOpenedByChildAndRetainsAnti() {
         assertEquals(10L, page.forumId)
