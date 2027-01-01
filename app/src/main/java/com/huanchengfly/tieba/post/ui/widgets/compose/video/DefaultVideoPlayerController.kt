@@ -34,15 +34,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
-interface OnFullScreenModeChangedListener {
-    fun onFullScreenModeChanged(isFullScreen: Boolean)
-}
-
 internal class DefaultVideoPlayerController(
     private val context: Context,
     private val initialState: VideoPlayerState,
     private val coroutineScope: CoroutineScope,
-    private val fullScreenModeChangedListener: OnFullScreenModeChangedListener? = null
 ) : VideoPlayerController {
     private val released = AtomicBoolean(false)
 
@@ -123,6 +118,7 @@ internal class DefaultVideoPlayerController(
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
+            if (videoSize.width <= 0 || videoSize.height <= 0) return
             _state.set {
                 copy(videoSize = videoSize.width.toFloat() to videoSize.height.toFloat())
             }
@@ -390,15 +386,6 @@ internal class DefaultVideoPlayerController(
         }
     }
 
-    override fun supportFullScreen(): Boolean {
-        return fullScreenModeChangedListener != null
-    }
-
-    override fun toggleFullScreen() {
-        require(fullScreenModeChangedListener != null) { "Full screen mode is not supported" }
-        fullScreenModeChangedListener.onFullScreenModeChanged(!currentState { it.isFullScreen })
-        _state.set { copy(isFullScreen = !isFullScreen) }
-    }
 }
 
 val DefaultVideoPlayerBackgroundColor = Color.Black

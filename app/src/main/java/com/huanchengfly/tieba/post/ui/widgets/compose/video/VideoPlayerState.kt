@@ -18,5 +18,4 @@ data class VideoPlayerState(
     val draggingProgress: DraggingProgress? = null,
     val playbackState: PlaybackState = PlaybackState.IDLE,
     val quickSeekAction: QuickSeekAction = QuickSeekAction.none(),
-    val isFullScreen: Boolean = false
 ) : Parcelable

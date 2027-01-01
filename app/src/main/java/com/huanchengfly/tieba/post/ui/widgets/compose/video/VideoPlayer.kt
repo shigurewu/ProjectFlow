@@ -7,8 +7,6 @@ import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.CloseFullscreen
 import com.huanchengfly.tieba.post.ui.theme.flow.FlowPostType
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
-import android.util.Log
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,12 +33,10 @@ import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
@@ -67,7 +63,6 @@ internal val LocalVideoPlayerController =
 fun rememberVideoPlayerController(
     source: VideoPlayerSource? = null,
     thumbnailUrl: String? = null,
-    fullScreenModeChangedListener: OnFullScreenModeChangedListener? = null,
     playWhenReady: Boolean = false,
 ): VideoPlayerController {
     val context = LocalContext.current
@@ -81,7 +76,6 @@ fun rememberVideoPlayerController(
                     context = context,
                     initialState = value.copy(isPlaying = playWhenReady),
                     coroutineScope = coroutineScope,
-                    fullScreenModeChangedListener = fullScreenModeChangedListener
                 ).apply {
                     source?.let { setSource(it) }
                 }
@@ -99,7 +93,6 @@ fun rememberVideoPlayerController(
                     isPlaying = playWhenReady
                 ),
                 coroutineScope = coroutineScope,
-                fullScreenModeChangedListener = fullScreenModeChangedListener
             ).apply {
                 source?.let { setSource(it) }
             }
@@ -115,6 +108,8 @@ fun VideoPlayer(
     gesturesEnabled: Boolean = true,
     backgroundColor: Color = Color.Black,
     previewDurationSeconds: Int = 0,
+    isFullScreen: Boolean = false,
+    onFullScreenChange: ((Boolean) -> Unit)? = null,
 ) {
     require(videoPlayerController is DefaultVideoPlayerController) {
         "Use [rememberVideoPlayerController] to create an instance of [VideoPlayerController]"
@@ -132,17 +127,6 @@ fun VideoPlayer(
     ) {
         val startedPlay by videoPlayerController.collect { startedPlay || playbackState != PlaybackState.IDLE }
         val aspectRatio by videoPlayerController.collect { videoSize.first / videoSize.second }
-        val supportFullScreen =
-            remember(videoPlayerController) { videoPlayerController.supportFullScreen() }
-
-        if (supportFullScreen) {
-            val isFullScreen by videoPlayerController.collect { isFullScreen }
-
-            BackHandler(enabled = isFullScreen) {
-                Log.i("VideoPlayer", "handleBackPress")
-                videoPlayerController.toggleFullScreen()
-            }
-        }
 
         Box(
             modifier = Modifier
@@ -159,7 +143,7 @@ fun VideoPlayer(
                     videoPlayerController.playerViewAvailable(it)
                 }
 
-                MediaController()
+                MediaController(isFullScreen, onFullScreenChange)
             } else {
                 val dimThumbnail = ExtendedTheme.colors.isNightMode
                 val thumbnailUrl by videoPlayerController.collect { thumbnailUrl }
@@ -196,6 +180,11 @@ fun VideoPlayer(
                         )
                     }
                     PlaybackButton(Modifier, Icons.Rounded.PlayArrow, R.string.btn_play) { videoPlayerController.play() }
+                    if (isFullScreen && onFullScreenChange != null) {
+                        Box(Modifier.align(Alignment.TopEnd)) {
+                            FullScreenButton(true, onFullScreenChange)
+                        }
+                    }
                 }
             }
         }
@@ -203,7 +192,7 @@ fun VideoPlayer(
 }
 
 @Composable
-fun BoxScope.MediaController() {
+private fun BoxScope.MediaController(isFullScreen: Boolean, onFullScreenChange: ((Boolean) -> Unit)?) {
     val videoPlayerController = LocalVideoPlayerController.current
 
     MediaControlButtons(
@@ -211,7 +200,6 @@ fun BoxScope.MediaController() {
     )
 
     val controlsVisible by videoPlayerController.collect { controlsVisible }
-    val isFullScreen by videoPlayerController.collect { isFullScreen }
 
     val glass = LocalFlowDesign.current == FlowDesign.Glass
     if (controlsVisible) {
@@ -225,7 +213,7 @@ fun BoxScope.MediaController() {
                 Box(Modifier.weight(1f).padding(horizontal = FlowSpacing.postPadding)) {
                     ProgressIndicator(Modifier.fillMaxWidth())
                 }
-                if (videoPlayerController.supportFullScreen()) FullScreenButton()
+                if (onFullScreenChange != null) FullScreenButton(isFullScreen, onFullScreenChange)
             }
         } else {
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -235,7 +223,7 @@ fun BoxScope.MediaController() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PositionAndDuration()
                     Spacer(Modifier.weight(1f))
-                    if (videoPlayerController.supportFullScreen()) FullScreenButton()
+                    if (onFullScreenChange != null) FullScreenButton(isFullScreen, onFullScreenChange)
                 }
                 ProgressIndicator(Modifier.fillMaxWidth())
             }
@@ -270,9 +258,7 @@ fun PositionAndDuration(
 }
 
 @Composable
-private fun FullScreenButton() {
-    val videoPlayerController = LocalVideoPlayerController.current
-    val isFullScreen by videoPlayerController.collect { isFullScreen }
+private fun FullScreenButton(isFullScreen: Boolean, onFullScreenChange: (Boolean) -> Unit) {
     val glass = LocalFlowDesign.current == FlowDesign.Glass
     val icon = when {
         glass && isFullScreen -> Icons.Rounded.CloseFullscreen
@@ -280,7 +266,7 @@ private fun FullScreenButton() {
         isFullScreen -> Icons.Rounded.FullscreenExit
         else -> Icons.Rounded.Fullscreen
     }
-    IconButton(onClick = { videoPlayerController.toggleFullScreen() }, modifier = Modifier.size(FlowSpacing.touch)) {
+    IconButton(onClick = { onFullScreenChange(!isFullScreen) }, modifier = Modifier.size(FlowSpacing.touch)) {
         Icon(icon, stringResource(if (isFullScreen) R.string.video_exit_full else R.string.btn_full_screen),
             tint = Color.White)
     }

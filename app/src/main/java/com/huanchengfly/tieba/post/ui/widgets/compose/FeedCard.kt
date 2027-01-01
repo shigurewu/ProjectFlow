@@ -1,7 +1,5 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose
 
-import android.content.pm.ActivityInfo
-import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -37,7 +35,6 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,7 +82,6 @@ import com.huanchengfly.tieba.post.api.models.protos.abstractText
 import com.huanchengfly.tieba.post.api.models.protos.renders
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
 import com.huanchengfly.tieba.post.arch.wrapImmutable
-import com.huanchengfly.tieba.post.findActivity
 import com.huanchengfly.tieba.post.goToActivity
 import com.huanchengfly.tieba.post.repository.rememberForumAvatar
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
@@ -100,8 +96,6 @@ import com.huanchengfly.tieba.post.ui.theme.flow.LocalFlowListLayout
 import com.huanchengfly.tieba.post.ui.theme.flow.feedStyle
 import com.huanchengfly.tieba.post.ui.utils.getPhotoViewData
 import com.huanchengfly.tieba.post.ui.widgets.compose.video.DefaultVideoPlayerController
-import com.huanchengfly.tieba.post.ui.widgets.compose.video.OnFullScreenModeChangedListener
-import com.huanchengfly.tieba.post.ui.widgets.compose.video.VideoPlayerController
 import com.huanchengfly.tieba.post.ui.widgets.compose.video.VideoPlayerSource
 import com.huanchengfly.tieba.post.ui.widgets.compose.video.rememberVideoPlayerController
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
@@ -110,7 +104,6 @@ import com.huanchengfly.tieba.post.utils.ImageUtil
 import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
 import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.appPreferences
-import com.stoyanvuchev.systemuibarstweaker.rememberSystemUIBarsTweaker
 import kotlin.math.min
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -1114,39 +1107,13 @@ fun VideoPlayer(
     title: String = "",
     previewDurationSeconds: Int = 0,
 ) {
-    val context = LocalContext.current
-    val systemUIBarsTweaker = rememberSystemUIBarsTweaker()
-    // 全屏回调触发时控制器可能尚未赋值完成，经 holder 取最新引用
-    val controllerHolder = remember { mutableStateOf<VideoPlayerController?>(null) }
     val videoPlayerController = rememberVideoPlayerController(
         source = VideoPlayerSource.Network(videoUrl),
         thumbnailUrl = thumbnailUrl,
-        fullScreenModeChangedListener = object : OnFullScreenModeChangedListener {
-            override fun onFullScreenModeChanged(isFullScreen: Boolean) {
-                Log.i("VideoPlayer", "onFullScreenModeChanged $isFullScreen")
-                systemUIBarsTweaker.tweakStatusBarVisibility(!isFullScreen)
-                systemUIBarsTweaker.tweakNavigationBarVisibility(!isFullScreen)
-                // 竖版视频全屏保持竖屏，横版视频才转横屏（issue #9）
-                val videoSize = controllerHolder.value?.state?.value?.videoSize
-                if (isFullScreen) {
-                    context.findActivity()?.requestedOrientation =
-                        if (videoSize != null && videoSize.second > videoSize.first) {
-                            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                        } else {
-                            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                        }
-                } else {
-                    context.findActivity()?.requestedOrientation =
-                        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                }
-            }
-        }
     )
-    LaunchedEffect(videoPlayerController) {
-        controllerHolder.value = videoPlayerController
-    }
     val playback = videoPlayerController as DefaultVideoPlayerController
-    val fullScreen by playback.collect { isFullScreen }
+    // Fullscreen belongs to this visible player, never to saved playback state.
+    var fullScreen by remember(videoPlayerController) { mutableStateOf(false) }
     // The two windows only own their rendering surfaces. Keep playback alive across swaps.
     DisposableEffect(videoPlayerController) {
         playback.initialize()
@@ -1157,12 +1124,17 @@ fun VideoPlayer(
             videoPlayerController = videoPlayerController,
             modifier = bounds,
             backgroundColor = if (fullScreen) Color.Black else Color.Transparent,
-            previewDurationSeconds = previewDurationSeconds
+            previewDurationSeconds = previewDurationSeconds,
+            isFullScreen = fullScreen,
+            onFullScreenChange = { fullScreen = it },
         )
     }
     if (fullScreen) {
         Spacer(modifier)
-        FullScreen { playerContent(Modifier.fillMaxSize()) }
+        val portrait by playback.collect { videoSize.second > videoSize.first }
+        VideoFullScreen(portrait = portrait, onDismissRequest = { fullScreen = false }) {
+            playerContent(Modifier.fillMaxSize())
+        }
     } else {
         playerContent(modifier)
     }

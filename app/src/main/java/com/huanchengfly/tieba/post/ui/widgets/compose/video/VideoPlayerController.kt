@@ -24,8 +24,4 @@ interface VideoPlayerController {
     fun release()
 
     val state: StateFlow<VideoPlayerState>
-
-    fun supportFullScreen(): Boolean = false
-
-    fun toggleFullScreen() {}
 }
